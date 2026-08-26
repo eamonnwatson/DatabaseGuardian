@@ -3,7 +3,17 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="FluentResults" Version="3.16.0" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
+    <PackageVersion Include="FluentResults" Version="4.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.11" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.11" />
+    <PackageVersion Include="Octokit" Version="14.0.0" />
+    <PackageVersion Include="Snowflake.Data" Version="6.0.0" />
+	<PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.11" />
+	<PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.11" />
+	<PackageVersion Include="SecretStore.Extensions.Configuration" Version="1.2.26205" />
+	<PackageVersion Include="Serilog" Version="4.4.0" />
+	<PackageVersion Include="Serilog.Extensions.Hosting" Version="10.0.0" />
+	<PackageVersion Include="Serilog.Sinks.Console" Version="6.1.1" />
+	<PackageVersion Include="System.CommandLine" Version="2.0.11" />
   </ItemGroup>
 </Project>

@@ -43,11 +43,16 @@ SnowflakeGuardian/
 - Nullable reference types are enabled - always handle null properly
 - Prefer `?.` null propagation and null coalescing
 - Use `is null` checks over `ReferenceEquals`
+- Do not return nullable payload types inside `Result<T>`; prefer non-null `Result` payloads with explicit error/status signaling instead.
 
 ### Code Quality
 - **CA1822**: Members that don't access instance state should be marked static (warning)
 - Readonly fields preferred where applicable
 - Unused parameters flagged (silent severity)
+
+## Logging
+- Use `Microsoft.Extensions.Logging` for application instrumentation.
+- Focus debug/info logs on major decision points and external calls.
 
 ## Build & Development
 
