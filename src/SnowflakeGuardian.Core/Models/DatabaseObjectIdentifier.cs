@@ -2,12 +2,7 @@ using SnowflakeGuardian.Core.Enums;
 
 namespace SnowflakeGuardian.Core.Models;
 
-public sealed record class DatabaseObjectIdentifier(
-    DatabaseObjectType Type,
-    string Database,
-    string Schema,
-    string Name,
-    string? Signature)
+public sealed record class DatabaseObjectIdentifier(DatabaseObjectType Type, string Database, string Schema, string Name, string? Signature)
 {
     public DatabaseObjectType Type { get; } = Type;
 
@@ -33,8 +28,6 @@ public sealed record class DatabaseObjectIdentifier(
             return string.Empty;
 
         var trimmedSignature = signature.Trim();
-        return trimmedSignature.StartsWith('(')
-            ? trimmedSignature
-            : $"({trimmedSignature})";
+        return trimmedSignature.StartsWith('(') ? trimmedSignature : $"({trimmedSignature})";
     }
 }

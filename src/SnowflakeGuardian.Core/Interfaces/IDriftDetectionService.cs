@@ -5,5 +5,5 @@ namespace SnowflakeGuardian.Core.Interfaces;
 
 public interface IDriftDetectionService
 {
-    Task<Result<IReadOnlyCollection<ComparisonResult>>> CheckAsync(CancellationToken cancellationToken = default);
+    Task<Result<IReadOnlyCollection<ComparisonResult>>> CheckAsync(DateTimeOffset sinceDate, CancellationToken cancellationToken = default);
 }

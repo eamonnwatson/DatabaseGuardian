@@ -1,8 +1,9 @@
+using FluentResults;
 using SnowflakeGuardian.Core.Models;
 
 namespace SnowflakeGuardian.Core.Interfaces;
 
 public interface IActualObjectProvider
 {
-    Task<ActualDatabaseObject?> GetObjectAsync(DatabaseObjectIdentifier identifier, CancellationToken cancellationToken = default);
+    Task<Result<IReadOnlyCollection<ActualDatabaseObject>>> GetObjectsAsync(IReadOnlyCollection<DatabaseObjectIdentifier> identifiers, DateTimeOffset sinceDate, bool includeAllDefinitions, CancellationToken cancellationToken = default);
 }
