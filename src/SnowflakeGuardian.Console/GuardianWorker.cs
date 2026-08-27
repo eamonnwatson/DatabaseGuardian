@@ -69,14 +69,8 @@ internal sealed class GuardianWorker(IDriftDetectionService driftDetectionServic
 
             logger.LogInformation("Summary — matched: {Matched}, not checked: {NotChecked}, drifted: {Drifted}, errors: {Errored}", matched, notChecked, drifted, errored);
 
-            try
-            {
-                await notificationService.SendSummaryAsync(results, sinceDate, stoppingToken).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Failed to send drift notification email");
-            }
+            await notificationService.SendSummaryAsync(results, sinceDate, stoppingToken).ConfigureAwait(false);
+
         }
         catch (OperationCanceledException)
         {

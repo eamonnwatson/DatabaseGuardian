@@ -7,17 +7,6 @@ namespace SnowflakeGuardian.GitHub.Extensions;
 
 public static class ServiceCollectionExtensions
 {
-    public static IServiceCollection AddSnowflakeGuardianGitHub(this IServiceCollection services, Action<GitHubOptions> configure)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(configure);
-
-        services.Configure(configure);
-        services.AddTransient<IExpectedObjectProvider, GitHubExpectedObjectProvider>();
-
-        return services;
-    }
-
     public static IServiceCollection AddSnowflakeGuardianGitHub(this IServiceCollection services, IConfigurationSection section)
     {
         ArgumentNullException.ThrowIfNull(services);

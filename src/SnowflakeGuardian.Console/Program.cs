@@ -1,12 +1,14 @@
 ﻿using Serilog;
 using Serilog.Events;
 using SnowflakeGuardian.Console;
+using SnowflakeGuardian.Console.Logging;
 
 Log.Logger = new LoggerConfiguration()
-    .MinimumLevel.Debug()
+    .MinimumLevel.Information()
     .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
-    .WriteTo.Console(outputTemplate: "{Timestamp:HH:mm:ss} [{Level:u3}] [{SourceContext}] {Message:lj}{NewLine}{Exception}")
+    .WriteTo.Console(outputTemplate: "{Timestamp:HH:mm:ss} [{Level:u3}] [{ShortSourceContext}] {Message:lj}{NewLine}{Exception}")
     .Enrich.FromLogContext()
+    .Enrich.With(new ShortSourceContextEnricher())
     .CreateLogger();
 
 try
@@ -19,7 +21,6 @@ catch (Exception ex)
 }
 finally
 {
-    Log.Information("SnowflakeGuardian shutting down");
     await Log.CloseAndFlushAsync();
 }
 

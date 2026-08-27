@@ -6,12 +6,11 @@ namespace SnowflakeGuardian.Snowflake.Extensions;
 
 public static class ServiceCollectionExtensions
 {
-    public static IServiceCollection AddSnowflakeGuardian(this IServiceCollection services, Action<SnowflakeOptions> configure)
+    public static IServiceCollection AddSnowflakeGuardian(this IServiceCollection services, string? connectionString)
     {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(configure);
+        ArgumentNullException.ThrowIfNull(connectionString);
 
-        services.Configure(configure);
+        services.Configure<SnowflakeOptions>(o => o.ConnectionString = connectionString);
         services.AddTransient<IActualObjectProvider, SnowflakeActualObjectProvider>();
 
         return services;
