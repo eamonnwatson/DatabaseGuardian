@@ -16,8 +16,6 @@ public sealed record class NotificationOptions
 
     public string FromAddress { get; init; } = string.Empty;
 
-    public string FromDisplayName { get; init; } = "SnowflakeGuardian";
-
     public IReadOnlyCollection<string> ToAddresses { get; init; } = [];
 
     public string SubjectPrefix { get; init; } = "SnowflakeGuardian Drift Report";

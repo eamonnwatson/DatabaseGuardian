@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using FluentEmail.Core;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -7,6 +5,8 @@ using SnowflakeGuardian.Core.Enums;
 using SnowflakeGuardian.Core.Interfaces;
 using SnowflakeGuardian.Core.Models;
 using SnowflakeGuardian.Notification.Options;
+using System.Net;
+using System.Text;
 
 namespace SnowflakeGuardian.Notification;
 
@@ -51,7 +51,7 @@ internal sealed class EmailNotificationService(IFluentEmailFactory fluentEmailFa
 
         var email = fluentEmailFactory
             .Create()
-            .SetFrom(notificationOptions.FromAddress, notificationOptions.FromDisplayName)
+            .SetFrom(notificationOptions.FromAddress)
             .Subject(subject)
             .Body(htmlBody, true);
 
@@ -75,14 +75,7 @@ internal sealed class EmailNotificationService(IFluentEmailFactory fluentEmailFa
         !string.IsNullOrWhiteSpace(notificationOptions.SmtpHost) &&
         !string.IsNullOrWhiteSpace(notificationOptions.FromAddress);
 
-    private string BuildHtmlBody(
-        int total,
-        int matched,
-        int notChecked,
-        int drifted,
-        int errored,
-        IReadOnlyCollection<ComparisonResult> driftedResults,
-        DateTimeOffset sinceDate)
+    private string BuildHtmlBody(int total, int matched, int notChecked, int drifted, int errored, IReadOnlyCollection<ComparisonResult> driftedResults, DateTimeOffset sinceDate)
     {
         var builder = new StringBuilder();
 

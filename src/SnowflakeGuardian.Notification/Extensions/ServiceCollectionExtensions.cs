@@ -1,11 +1,9 @@
-using System.Net;
-using System.Net.Mail;
-using FluentEmail.Core;
-using FluentEmail.Smtp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SnowflakeGuardian.Core.Interfaces;
 using SnowflakeGuardian.Notification.Options;
+using System.Net;
+using System.Net.Mail;
 
 namespace SnowflakeGuardian.Notification.Extensions;
 
@@ -43,7 +41,7 @@ public static class ServiceCollectionExtensions
     private static void RegisterFluentEmail(IServiceCollection services, NotificationOptions options)
     {
         services
-            .AddFluentEmail(options.FromAddress, options.FromDisplayName)
+            .AddFluentEmail(options.FromAddress)
             .AddSmtpSender(() => CreateSmtpClient(options));
     }
 
