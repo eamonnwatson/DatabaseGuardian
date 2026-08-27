@@ -1,16 +1,16 @@
-# SnowflakeGuardian - AI Agent Instructions
+# DatabaseGuardian - AI Agent Instructions
 
 ## Project Overview
-SnowflakeGuardian is a .NET 10 library project. This is an early-stage codebase with core infrastructure established but minimal implementation.
+DatabaseGuardian is a .NET 10 library project. This is an early-stage codebase with core infrastructure established but minimal implementation.
 
 ## Project Structure
 ```
-SnowflakeGuardian/
+DatabaseGuardian/
 ├── src/
-│   └── SnowflakeGuardian.Core/    # Main library project
+│   └── DatabaseGuardian.Core/    # Main library project
 ├── .editorconfig                   # Comprehensive C# style rules
 ├── Directory.Packages.props        # Central package management (enabled)
-└── SnowflakeGuardian.slnx         # Solution file
+└── DatabaseGuardian.slnx         # Solution file
 ```
 
 ## Technology Stack
@@ -21,7 +21,7 @@ SnowflakeGuardian/
 ## Code Style & Conventions
 
 ### Critical Style Rules (enforced via .editorconfig)
-- **File-scoped namespaces**: Use `namespace SnowflakeGuardian.Core;` not blocks
+- **File-scoped namespaces**: Use `namespace DatabaseGuardian.Core;` not blocks
 - **Top-level statements**: Preferred for entry points
 - **Primary constructors**: Preferred for simple classes
 - **var usage**: Use `var` everywhere (built-in types, apparent types, and elsewhere)

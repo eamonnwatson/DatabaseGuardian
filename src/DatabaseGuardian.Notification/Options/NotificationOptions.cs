@@ -1,0 +1,24 @@
+namespace DatabaseGuardian.Notification.Options;
+
+public sealed record class NotificationOptions
+{
+    public bool Enabled { get; init; } = true;
+
+    public string SmtpHost { get; init; } = string.Empty;
+
+    public int SmtpPort { get; init; } = 587;
+
+    public bool EnableSsl { get; init; } = true;
+
+    public string? SmtpUsername { get; init; }
+
+    public string? SmtpPassword { get; init; }
+
+    public string FromAddress { get; init; } = string.Empty;
+
+    public IReadOnlyCollection<string> ToAddresses { get; init; } = [];
+
+    public string SubjectPrefix { get; init; } = "DatabaseGuardian Drift Report";
+
+    public int MaxChangePreviewLength { get; init; } = 1200;
+}
