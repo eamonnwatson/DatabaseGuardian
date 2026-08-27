@@ -77,3 +77,6 @@ When adding NuGet packages:
 - Namespace structure should match folder structure (enforced by `dotnet_style_namespace_match_folder = true`)
 - Usings go outside namespace, no separation of System directives
 - Prefer modern C# idioms: records, switch expressions, range operators, UTF-8 literals
+
+## Commit Messages
+- Use natural language for commit messages to enhance clarity and understanding of changes.
