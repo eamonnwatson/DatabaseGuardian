@@ -9,6 +9,7 @@ using SnowflakeGuardian.Core.Enums;
 using SnowflakeGuardian.Core.Extensions;
 using SnowflakeGuardian.Core.Options;
 using SnowflakeGuardian.GitHub.Extensions;
+using SnowflakeGuardian.Notification.Extensions;
 using SnowflakeGuardian.Snowflake.Extensions;
 
 namespace SnowflakeGuardian.Console;
@@ -30,6 +31,8 @@ internal sealed class GuardianCommand : RootCommand
             using var loggerFactory = LoggerFactory.Create(logging => logging.AddSerilog(Log.Logger, dispose: false));
             var logger = loggerFactory.CreateLogger<GuardianCommand>();
 
+            logger.LogInformation("Starting SnowflakeGuardian v{Version}", typeof(GuardianCommand).Assembly.GetName().Version);
+
             var secretFile = parseResult.GetRequiredValue(secretFileOption);
             var secretPassword = parseResult.GetValue(secretPasswordOption);
             var includeAllDefinitions = parseResult.GetValue(includeAllDefinitionsOption);
@@ -48,13 +51,13 @@ internal sealed class GuardianCommand : RootCommand
                 return;
             }
 
-            logger.LogInformation("Creating host builder");
+            logger.LogDebug("Creating host builder");
             var builder = Host.CreateApplicationBuilder(args);
 
             logger.LogDebug("Adding secret store configuration source");
             builder.Configuration.AddSecretStore(secretFile.FullName, secretPassword);
 
-            logger.LogInformation("Registering application services");
+            logger.LogDebug("Registering application services");
             builder.Services
                 .AddSnowflakeGuardianCore()
                 .AddSnowflakeGuardian(s => s.ConnectionString = builder.Configuration.GetConnectionString("Snowflake-Test") ?? throw new InvalidOperationException("Snowflake connection string not found"))
@@ -66,12 +69,13 @@ internal sealed class GuardianCommand : RootCommand
                     c.Databases = ["CXONEDEDICATED"];
                     c.ObjectTypes = [DatabaseObjectType.Procedure];
                 })
+                .AddSnowflakeGuardianNotification(builder.Configuration.GetSection("Notification"))
                 .Configure<DriftDetectionOptions>(o => o.IncludeAllDefinitions = includeAllDefinitions)
                 .AddHostedService<GuardianWorker>();
 
             builder.Services.AddSerilog();
 
-            logger.LogInformation("Starting SnowflakeGuardian host");
+            logger.LogDebug("Starting SnowflakeGuardian host");
             await builder.Build().RunAsync(cancellationToken).ConfigureAwait(false);
         });
     }

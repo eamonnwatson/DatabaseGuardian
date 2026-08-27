@@ -22,6 +22,7 @@
 	<ItemGroup>
 		<ProjectReference Include="..\SnowflakeGuardian.Core\SnowflakeGuardian.Core.csproj" />
 		<ProjectReference Include="..\SnowflakeGuardian.GitHub\SnowflakeGuardian.GitHub.csproj" />
+		<ProjectReference Include="..\SnowflakeGuardian.Notification\SnowflakeGuardian.Notification.csproj" />
 		<ProjectReference Include="..\SnowflakeGuardian.Snowflake\SnowflakeGuardian.Snowflake.csproj" />
 	</ItemGroup>
 	

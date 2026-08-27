@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Snowflake.Data.Client;
 using SnowflakeGuardian.Core.Enums;
+using SnowflakeGuardian.Core.Extensions;
 using SnowflakeGuardian.Core.Interfaces;
 using SnowflakeGuardian.Core.Models;
 using SnowflakeGuardian.Snowflake.Options;
@@ -19,11 +20,10 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
         ArgumentNullException.ThrowIfNull(identifiers);
 
         if (identifiers.Count == 0)
-            return Result.Ok<IReadOnlyCollection<ActualDatabaseObject>>(Array.Empty<ActualDatabaseObject>());
+            return Array.Empty<ActualDatabaseObject>();
 
         try
         {
-            logger.LogInformation("Retrieving {ObjectCount} Snowflake object(s)", identifiers.Count);
             await using var connection = new SnowflakeDbConnection { ConnectionString = snowflakeOptions.ConnectionString };
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
             logger.LogDebug("Opened Snowflake connection for batch retrieval");
@@ -38,63 +38,60 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
 
                 if (objectResult.IsFailed)
                 {
-                    if (IsNotFoundResult(objectResult))
-                        continue;
-
-                    return Result.Fail<IReadOnlyCollection<ActualDatabaseObject>>(objectResult.Errors);
+                    logger.LogError(objectResult.Errors[0].Message);
+                    continue;
                 }
 
+                logger.LogInformation("Retrieved Snowflake object {ObjectIdentifier} Last Altered: {LastAltered}, Last Altered By: {LastAlteredBy}, Is Altered: {IsAltered}", identifier, objectResult.Value.LastAltered?.ToDefaultOutputString() ?? "Unknown", objectResult.Value.LastAlteredBy ?? "Unknown", objectResult.Value.IsAltered);
+                
                 actualObjects.Add(objectResult.Value);
             }
 
             logger.LogInformation("Retrieved {RetrievedCount} Snowflake object(s) out of {RequestedCount} requested", actualObjects.Count, identifiers.Count);
-            return Result.Ok<IReadOnlyCollection<ActualDatabaseObject>>(actualObjects);
+            return actualObjects;
         }
         catch (Exception exception)
         {
-            logger.LogError(exception, "Failed to retrieve Snowflake objects");
-            return Result.Fail<IReadOnlyCollection<ActualDatabaseObject>>(
-                new Error("Failed to retrieve objects from Snowflake.")
-                    .CausedBy(exception));
+            return Result.Fail(new Error("Failed to retrieve objects from Snowflake.").CausedBy(exception));
         }
     }
 
     private async Task<Result<ActualDatabaseObject>> GetObjectAsync(SnowflakeDbConnection connection, DatabaseObjectIdentifier identifier, DateTimeOffset sinceDate, bool includeAllDefinitions, CancellationToken cancellationToken)
     {
-        logger.LogDebug("Querying LAST_ALTERED for {ObjectIdentifier}", identifier);
         var lastAltered = await GetLastAlteredAsync(connection, identifier, cancellationToken).ConfigureAwait(false);
 
         if (lastAltered is null)
         {
             logger.LogDebug("Object {ObjectIdentifier} was not found in Snowflake metadata", identifier);
-            return Result.Fail<ActualDatabaseObject>(CreateNotFoundError(identifier));
+            return Result.Fail(new Error($"Object '{identifier.FullyQualifiedName}' was not found in Snowflake.").WithMetadata("NotFound", true));
         }
 
         var shouldRetrieveDefinition = includeAllDefinitions || lastAltered > sinceDate;
 
         if (!shouldRetrieveDefinition)
         {
-            logger.LogDebug("Object {ObjectIdentifier} has not changed since {SinceDate:O}. Last altered: {LastAltered}", identifier, sinceDate, lastAltered);
-            return Result.Ok(new ActualDatabaseObject(identifier, string.Empty, lastAltered, null, IsAltered: false));
+            logger.LogDebug("Object {ObjectIdentifier} has not changed since {SinceDate}. Last altered: {LastAltered}", identifier, sinceDate.ToDefaultOutputString(), lastAltered.Value.ToDefaultOutputString());
+            return new ActualDatabaseObject(identifier, string.Empty, lastAltered, null, IsAltered: false);
         }
 
-        logger.LogDebug("Retrieving DDL for {ObjectIdentifier}. Last altered: {LastAltered}", identifier, lastAltered);
+        logger.LogDebug("Object {ObjectIdentifier} Last Altered: {LastAltered}", identifier, lastAltered.Value.ToDefaultOutputString());
+
         var definition = await GetDefinitionAsync(connection, identifier, cancellationToken).ConfigureAwait(false);
 
         if (definition is null)
         {
             logger.LogWarning("Snowflake object {ObjectIdentifier} was not found while retrieving DDL", identifier);
-            return Result.Fail<ActualDatabaseObject>(CreateNotFoundError(identifier));
+            return Result.Fail(new Error($"Object '{identifier.FullyQualifiedName}' was not found in Snowflake.").WithMetadata("NotFound", true));
         }
 
-        logger.LogDebug("Querying last altered user for {ObjectIdentifier}", identifier);
         var lastAlteredBy = await GetLastAlteredByAsync(connection, identifier, cancellationToken).ConfigureAwait(false);
 
-        logger.LogDebug("Retrieved Snowflake object {ObjectIdentifier} successfully", identifier);
-        return Result.Ok(new ActualDatabaseObject(identifier, definition, lastAltered, lastAlteredBy, IsAltered: lastAltered > sinceDate));
+        logger.LogDebug("Object {ObjectIdentifier} Last Altered By: {LastAlteredBy}", identifier, lastAlteredBy ?? "Unknown");
+
+        return new ActualDatabaseObject(identifier, definition, lastAltered, lastAlteredBy, IsAltered: lastAltered > sinceDate);
     }
 
-    private static async Task<string?> GetDefinitionAsync(SnowflakeDbConnection connection, DatabaseObjectIdentifier identifier, CancellationToken cancellationToken)
+    private async Task<string?> GetDefinitionAsync(SnowflakeDbConnection connection, DatabaseObjectIdentifier identifier, CancellationToken cancellationToken)
     {
         var objectTypeName = GetDdlObjectTypeName(identifier.Type);
         var fullyQualifiedName = await ResolveFullyQualifiedNameForDdlAsync(connection, identifier, cancellationToken).ConfigureAwait(false);
@@ -103,6 +100,8 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
             return null;
 
         var ddlSql = $"SELECT GET_DDL('{objectTypeName}', '{EscapeIdentifier(fullyQualifiedName)}')";
+
+        logger.LogDebug("Retrieving DDL for {ObjectIdentifier} using SQL: {DdlSql}", identifier, ddlSql);
 
         await using var command = connection.CreateCommand();
         command.CommandText = ddlSql;
@@ -141,7 +140,7 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
         return $"{identifier.Database}.{identifier.Schema}.{identifier.Name}{signature}";
     }
 
-    private static async Task<DateTimeOffset?> GetLastAlteredAsync(SnowflakeDbConnection connection, DatabaseObjectIdentifier identifier, CancellationToken cancellationToken)
+    private async Task<DateTimeOffset?> GetLastAlteredAsync(SnowflakeDbConnection connection, DatabaseObjectIdentifier identifier, CancellationToken cancellationToken)
     {
         var query = BuildLastAlteredQuery(identifier);
 
@@ -150,6 +149,8 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
 
         await using var command = connection.CreateCommand();
         command.CommandText = query;
+
+        logger.LogDebug("Retrieving last altered timestamp for {ObjectIdentifier} using SQL: {Sql}", identifier, command.CommandText);
 
         var result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
 
@@ -164,31 +165,27 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
 
     private async Task<string?> GetLastAlteredByAsync(SnowflakeDbConnection connection, DatabaseObjectIdentifier identifier, CancellationToken cancellationToken)
     {
-        try
-        {
-            var name = EscapeIdentifier(identifier.Name);
 
-            await using var command = connection.CreateCommand();
-            command.CommandText = $"""
-                SELECT USER_NAME
-                FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-                WHERE 
-                  START_TIME >= DATEADD('day', -2, CURRENT_TIMESTAMP()) AND
-                  EXECUTION_STATUS = 'SUCCESS' AND 
-                  QUERY_TYPE       IN ('CREATE', 'CREATE_TABLE', 'CREATE_TABLE_AS_SELECT', 'CREATE_TASK', 'CREATE_VIEW', 'ALTER', 'ALTER_TABLE', 'ALTER_TABLE_ADD_COLUMN', 'DROP', 'DROP_TASK') AND
-                  CONTAINS(UPPER(QUERY_TEXT), UPPER('{name}'))
-                ORDER BY START_TIME DESC
-                LIMIT 1
-                """;
+        var name = EscapeIdentifier(identifier.Name);
 
-            var result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-            return result is DBNull or null ? null : Convert.ToString(result);
-        }
-        catch (Exception exception)
-        {
-            logger.LogDebug(exception, "Unable to determine last altered user for {ObjectIdentifier}", identifier);
-            return null;
-        }
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT USER_NAME
+            FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+            WHERE 
+                START_TIME >= DATEADD('day', -2, CURRENT_TIMESTAMP()) AND
+                EXECUTION_STATUS = 'SUCCESS' AND 
+                QUERY_TYPE       IN ('CREATE', 'CREATE_TABLE', 'CREATE_TABLE_AS_SELECT', 'CREATE_TASK', 'CREATE_VIEW', 'ALTER', 'ALTER_TABLE', 'ALTER_TABLE_ADD_COLUMN', 'DROP', 'DROP_TASK') AND
+                CONTAINS(UPPER(QUERY_TEXT), UPPER('{name}'))
+            ORDER BY START_TIME DESC
+            LIMIT 1
+            """;
+            
+        logger.LogDebug("Retrieving last altered user for {ObjectIdentifier} using SQL: {Sql}", identifier, command.CommandText);
+
+        var result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        return result is DBNull or null ? null : Convert.ToString(result);
+
     }
 
     private static string? BuildLastAlteredQuery(DatabaseObjectIdentifier identifier)
@@ -243,16 +240,6 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
         DatabaseObjectType.Pipe => "PIPE",
         _ => throw new NotSupportedException($"Object type '{type}' is not supported.")
     };
-
-    private static Error CreateNotFoundError(DatabaseObjectIdentifier identifier) =>
-        new Error($"Object '{identifier.FullyQualifiedName}' was not found in Snowflake.")
-            .WithMetadata("NotFound", true);
-
-    private static bool IsNotFoundResult(Result<ActualDatabaseObject> result) =>
-        result.Errors.Any(error =>
-            error.Metadata.TryGetValue("NotFound", out var value) &&
-            value is bool isNotFound &&
-            isNotFound);
 
     private static string EscapeIdentifier(string value) => value.Replace("'", "''");
 

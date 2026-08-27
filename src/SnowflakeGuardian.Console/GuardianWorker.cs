@@ -1,20 +1,19 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using SnowflakeGuardian.Core.Enums;
+using SnowflakeGuardian.Core.Extensions;
 using SnowflakeGuardian.Core.Interfaces;
 
 namespace SnowflakeGuardian.Console;
 
-internal sealed class GuardianWorker(IDriftDetectionService driftDetectionService, IHostApplicationLifetime lifetime, ILogger<GuardianWorker> logger) : BackgroundService
+internal sealed class GuardianWorker(IDriftDetectionService driftDetectionService, INotificationService notificationService, IHostApplicationLifetime lifetime, ILogger<GuardianWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
         {
-            logger.LogInformation("Guardian drift detection starting");
-
             var sinceDate = DateTimeOffset.UtcNow.AddDays(-1);
-            logger.LogDebug("Checking for drift since {SinceDate:O}", sinceDate);
+            logger.LogInformation("Checking for drift since {SinceDate}", sinceDate.ToDefaultOutputString());
 
             var result = await driftDetectionService.CheckAsync(sinceDate, stoppingToken).ConfigureAwait(false);
 
@@ -34,7 +33,7 @@ internal sealed class GuardianWorker(IDriftDetectionService driftDetectionServic
                 switch (item.Status)
                 {
                     case ComparisonStatus.Match:
-                        logger.LogDebug("{Object} — {Status}", item.Identifier, item.Status);
+                        logger.LogInformation("{Object} — {Status}", item.Identifier, item.Status);
                         break;
 
                     case ComparisonStatus.NotChecked:
@@ -69,6 +68,15 @@ internal sealed class GuardianWorker(IDriftDetectionService driftDetectionServic
             var errored = results.Count(r => r.Status is ComparisonStatus.Error);
 
             logger.LogInformation("Summary — matched: {Matched}, not checked: {NotChecked}, drifted: {Drifted}, errors: {Errored}", matched, notChecked, drifted, errored);
+
+            try
+            {
+                await notificationService.SendSummaryAsync(results, sinceDate, stoppingToken).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Failed to send drift notification email");
+            }
         }
         catch (OperationCanceledException)
         {

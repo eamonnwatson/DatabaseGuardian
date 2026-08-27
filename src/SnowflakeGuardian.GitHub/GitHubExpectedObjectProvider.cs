@@ -23,65 +23,45 @@ internal sealed class GitHubExpectedObjectProvider(IOptions<GitHubOptions> optio
     {
         try
         {
-            logger.LogInformation("Retrieving expected objects from GitHub repository {Owner}/{Repository}", githubOptions.RepositoryOwner, githubOptions.RepositoryName);
+            logger.LogDebug("Retrieving expected objects from GitHub repository {Owner}/{Repository}", githubOptions.RepositoryOwner, githubOptions.RepositoryName);
+
             var client = BuildClient();
             var objects = new List<ExpectedDatabaseObject>();
             var errors = new List<IError>();
 
-            var databaseEntries = await GetContentsAsync(client, githubOptions.RootPath, cancellationToken).ConfigureAwait(false);
-            logger.LogDebug("Discovered {DatabaseEntryCount} root entries at path {RootPath}", databaseEntries.Count, string.IsNullOrWhiteSpace(githubOptions.RootPath) ? "/" : githubOptions.RootPath);
+            var sqlEntries = await GetSqlFilesAsync(client, githubOptions.RootPath, cancellationToken).ConfigureAwait(false);
 
-            foreach (var dbEntry in databaseEntries.Where(e => e.Type == ContentType.Dir))
+            foreach (var sqlEntry in sqlEntries)
             {
-                if (!IsIncluded(dbEntry.Name, githubOptions.Databases))
+                if (!TryParseSqlPath(sqlEntry.Path, out var parsedPath))
+                {
+                    logger.LogDebug("Skipping SQL file with unsupported path structure {FilePath}", sqlEntry.Path);
+                    continue;
+                }
+
+                if (!IsIncluded(parsedPath.Database, githubOptions.Databases)
+                    || !IsIncluded(parsedPath.Schema, githubOptions.Schemas)
+                    || !IsIncluded(parsedPath.ObjectType, githubOptions.ObjectTypes))
                     continue;
 
-                logger.LogDebug("Processing database folder {DatabaseFolder}", dbEntry.Path);
-                var schemaEntries = await GetContentsAsync(client, dbEntry.Path, cancellationToken).ConfigureAwait(false);
+                var fileResult = await GetFileContentAsync(client, sqlEntry.Path, cancellationToken).ConfigureAwait(false);
 
-                foreach (var schemaEntry in schemaEntries.Where(e => e.Type == ContentType.Dir))
+                if (fileResult.IsFailed)
                 {
-                    if (!IsIncluded(schemaEntry.Name, githubOptions.Schemas))
-                        continue;
-
-                    logger.LogDebug("Processing schema folder {SchemaFolder}", schemaEntry.Path);
-                    var objectTypeEntries = await GetContentsAsync(client, schemaEntry.Path, cancellationToken).ConfigureAwait(false);
-
-                    foreach (var objectTypeEntry in objectTypeEntries.Where(e => e.Type == ContentType.Dir))
-                    {
-                        if (!FolderToObjectType.TryGetValue(objectTypeEntry.Name, out var objectType))
-                            continue;
-
-                        if (!IsIncluded(objectType, githubOptions.ObjectTypes))
-                            continue;
-
-                        logger.LogDebug("Processing object type folder {ObjectTypeFolder}", objectTypeEntry.Path);
-                        var fileEntries = await GetContentsAsync(client, objectTypeEntry.Path, cancellationToken).ConfigureAwait(false);
-
-                        foreach (var fileEntry in fileEntries.Where(e => e.Type == ContentType.File && e.Name.EndsWith(".sql", StringComparison.OrdinalIgnoreCase)))
-                        {
-                            var fileResult = await GetFileContentAsync(client, fileEntry.Path, cancellationToken).ConfigureAwait(false);
-
-                            if (fileResult.IsFailed)
-                            {
-                                logger.LogWarning("Failed to read SQL file {FilePath}: {Errors}", fileEntry.Path, string.Join("; ", fileResult.Errors.Select(error => error.Message)));
-                                errors.AddRange(fileResult.Errors);
-                                continue;
-                            }
-
-                            var objectName = Path.GetFileNameWithoutExtension(fileEntry.Name);
-                            var identifier = new DatabaseObjectIdentifier(objectType, dbEntry.Name, schemaEntry.Name, objectName, null);
-                            objects.Add(new ExpectedDatabaseObject(identifier, fileResult.Value.Content, fileEntry.Path, fileResult.Value.Sha));
-                            logger.LogDebug("Added expected object {ObjectIdentifier} from {FilePath}", identifier, fileEntry.Path);
-                        }
-                    }
+                    logger.LogWarning("Failed to read SQL file {FilePath}: {Errors}", sqlEntry.Path, string.Join("; ", fileResult.Errors.Select(error => error.Message)));
+                    errors.AddRange(fileResult.Errors);
+                    continue;
                 }
+
+                var identifier = new DatabaseObjectIdentifier(parsedPath.ObjectType, parsedPath.Database, parsedPath.Schema, parsedPath.ObjectName, null);
+                objects.Add(new ExpectedDatabaseObject(identifier, fileResult.Value.Content, sqlEntry.Path, fileResult.Value.Sha));
+                logger.LogInformation("Added expected object {ObjectIdentifier} from {FilePath}", identifier, sqlEntry.Path);
             }
 
             if (errors.Count > 0 && objects.Count == 0)
             {
                 logger.LogError("GitHub retrieval failed with {ErrorCount} error(s) and no objects discovered", errors.Count);
-                return Result.Fail<IReadOnlyCollection<ExpectedDatabaseObject>>(errors);
+                return Result.Fail(errors);
             }
 
             var result = Result.Ok<IReadOnlyCollection<ExpectedDatabaseObject>>(objects);
@@ -94,22 +74,16 @@ internal sealed class GitHubExpectedObjectProvider(IOptions<GitHubOptions> optio
         }
         catch (Exception exception)
         {
-            logger.LogError(exception, "Failed to retrieve expected objects from GitHub");
-            return Result.Fail<IReadOnlyCollection<ExpectedDatabaseObject>>(
-                new Error("Failed to retrieve expected objects from GitHub.").CausedBy(exception));
+            return Result.Fail(new Error("Failed to retrieve expected objects from GitHub.").CausedBy(exception));
         }
     }
 
     private GitHubClient BuildClient()
     {
-        logger.LogDebug("Creating GitHub client");
         var client = new GitHubClient(new ProductHeaderValue("SnowflakeGuardian"));
 
         if (!string.IsNullOrWhiteSpace(githubOptions.PersonalAccessToken))
-        {
-            logger.LogDebug("Configuring GitHub client credentials");
             client.Credentials = new Credentials(githubOptions.PersonalAccessToken);
-        }
 
         return client;
     }
@@ -122,10 +96,74 @@ internal sealed class GitHubExpectedObjectProvider(IOptions<GitHubOptions> optio
         var repo = githubOptions.RepositoryName;
         var normalizedPath = string.IsNullOrWhiteSpace(path) ? "/" : path;
 
-        logger.LogDebug("Requesting GitHub contents for path {Path} (ref: {GitRef})", normalizedPath, githubOptions.GitRef ?? "default");
         return string.IsNullOrWhiteSpace(githubOptions.GitRef)
             ? await client.Repository.Content.GetAllContents(owner, repo, normalizedPath).ConfigureAwait(false)
             : await client.Repository.Content.GetAllContentsByRef(owner, repo, normalizedPath, githubOptions.GitRef).ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyList<RepositoryContent>> GetSqlFilesAsync(GitHubClient client, string? rootPath, CancellationToken cancellationToken)
+    {
+        var foldersToProcess = new Queue<string?>();
+        foldersToProcess.Enqueue(rootPath);
+
+        var sqlFiles = new List<RepositoryContent>();
+
+        while (foldersToProcess.Count > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var currentPath = foldersToProcess.Dequeue();
+            var entries = await GetContentsAsync(client, currentPath, cancellationToken).ConfigureAwait(false);
+
+            foreach (var entry in entries)
+            {
+                if (entry.Type == ContentType.Dir)
+                {
+                    foldersToProcess.Enqueue(entry.Path);
+                    continue;
+                }
+
+                if (entry.Type == ContentType.File && entry.Name.EndsWith(".sql", StringComparison.OrdinalIgnoreCase))
+                    sqlFiles.Add(entry);
+            }
+        }
+
+        return sqlFiles;
+    }
+
+    private bool TryParseSqlPath(string fullPath, out (string Database, string Schema, DatabaseObjectType ObjectType, string ObjectName) parsedPath)
+    {
+        parsedPath = default;
+
+        var rootPath = string.IsNullOrWhiteSpace(githubOptions.RootPath)
+            ? string.Empty
+            : githubOptions.RootPath.Trim('/');
+
+        var normalizedPath = fullPath.Trim('/');
+
+        if (!string.IsNullOrWhiteSpace(rootPath))
+        {
+            if (!normalizedPath.StartsWith(rootPath + "/", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            normalizedPath = normalizedPath[(rootPath.Length + 1)..];
+        }
+
+        var segments = normalizedPath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+        if (segments.Length < 4)
+            return false;
+
+        if (!FolderToObjectType.TryGetValue(segments[2], out var objectType))
+            return false;
+
+        var objectName = Path.GetFileNameWithoutExtension(segments[^1]);
+
+        if (string.IsNullOrWhiteSpace(objectName))
+            return false;
+
+        parsedPath = (segments[0], segments[1], objectType, objectName);
+        return true;
     }
 
     private async Task<Result<(string Content, string Sha)>> GetFileContentAsync(GitHubClient client, string path, CancellationToken cancellationToken)
@@ -133,25 +171,22 @@ internal sealed class GitHubExpectedObjectProvider(IOptions<GitHubOptions> optio
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            logger.LogDebug("Reading GitHub file content for {Path}", path);
 
             var contents = await GetContentsAsync(client, path, cancellationToken).ConfigureAwait(false);
             var file = contents.Count > 0 ? contents[0] : null;
 
             if (file is null)
-                return Result.Fail<(string, string)>($"No content returned for path '{path}'.");
+                return Result.Fail($"No content returned for path '{path}'.");
 
             var decoded = string.Equals(file.Encoding, "base64", StringComparison.OrdinalIgnoreCase)
                 ? System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(file.EncodedContent.Replace("\n", "")))
                 : file.Content;
 
-            return Result.Ok((decoded, file.Sha));
+            return (decoded, file.Sha);
         }
         catch (Exception exception)
         {
-            logger.LogError(exception, "Failed to read GitHub file {Path}", path);
-            return Result.Fail<(string, string)>(
-                new Error($"Failed to read file '{path}' from GitHub.").CausedBy(exception));
+            return Result.Fail(new Error($"Failed to read file '{path}' from GitHub.").CausedBy(exception));
         }
     }
 
