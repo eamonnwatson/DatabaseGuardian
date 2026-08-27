@@ -6,9 +6,18 @@
     <File Path="Directory.Packages.props" />
     <File Path="README.md" />
   </Folder>
-  <Project Path="src/DatabaseGuardian.Console/DatabaseGuardian.Console.csproj" Id="126af1ee-4f6b-4219-b9ef-5966d8573d0e" />
-  <Project Path="src/DatabaseGuardian.Core/DatabaseGuardian.Core.csproj" />
-  <Project Path="src/DatabaseGuardian.GitHub/DatabaseGuardian.GitHub.csproj" Id="24a42b08-a5df-47bc-b0d1-4a242a3031a6" />
-  <Project Path="src/DatabaseGuardian.Notification/DatabaseGuardian.Notification.csproj" Id="b3547ae7-606c-4e28-b688-8e70d61b1436" />
-  <Project Path="src/DatabaseGuardian.Snowflake/DatabaseGuardian.Snowflake.csproj" Id="b277e021-79b1-4d0f-85b4-a4a1c16988fc" />
+  <Folder Name="/src/">
+    <Project Path="src/DatabaseGuardian.Console/DatabaseGuardian.Console.csproj" Id="126af1ee-4f6b-4219-b9ef-5966d8573d0e" />
+    <Project Path="src/DatabaseGuardian.Core/DatabaseGuardian.Core.csproj" />
+    <Project Path="src/DatabaseGuardian.GitHub/DatabaseGuardian.GitHub.csproj" Id="24a42b08-a5df-47bc-b0d1-4a242a3031a6" />
+    <Project Path="src/DatabaseGuardian.Notification/DatabaseGuardian.Notification.csproj" Id="b3547ae7-606c-4e28-b688-8e70d61b1436" />
+    <Project Path="src/DatabaseGuardian.Snowflake/DatabaseGuardian.Snowflake.csproj" Id="b277e021-79b1-4d0f-85b4-a4a1c16988fc" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DatabaseGuardian.Core.Tests/DatabaseGuardian.Core.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/TestFiles/">
+    <File Path="tests/TestFiles/github.txt" />
+    <File Path="tests/TestFiles/snowflake.txt" />
+  </Folder>
 </Solution>

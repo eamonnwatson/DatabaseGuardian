@@ -11,7 +11,11 @@ public static class ServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddTransient<IDefinitionNormalizer, SqlDefinitionNormalizer>();
+        services.AddTransient<IDefinitionNormalizer>(sp =>
+        {
+            var logger = sp.GetService<Microsoft.Extensions.Logging.ILogger<SqlDefinitionNormalizer>>();
+            return new SqlDefinitionNormalizer(logger);
+        });
         services.AddTransient<IDefinitionHasher, Sha256DefinitionHasher>();
         services.AddTransient<IDefinitionDiffer, TextDefinitionDiffer>();
         services.AddTransient<IDatabaseObjectComparer, DatabaseObjectComparer>();
