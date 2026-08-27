@@ -23,7 +23,7 @@ internal sealed class DatabaseObjectComparer(IDefinitionNormalizer normalizer, I
         var expectedHash = definitionHasher.ComputeHash(normalizedExpectedDefinition);
 
         if (actual is null)
-            return new ComparisonResult(expected.Identifier, ComparisonStatus.Missing, expectedHash, null, null, null, null, null);
+            return new ComparisonResult(expected.Identifier, ComparisonStatus.Missing, expectedHash, null, expected.Definition, null, null, null, null, null);
 
         if (actual.Definition is null)
             return Result.Fail("Actual definition cannot be null.");
@@ -32,10 +32,10 @@ internal sealed class DatabaseObjectComparer(IDefinitionNormalizer normalizer, I
         var actualHash = definitionHasher.ComputeHash(normalizedActualDefinition);
 
         if (string.Equals(expectedHash, actualHash, StringComparison.Ordinal))
-            return new ComparisonResult(expected.Identifier, ComparisonStatus.Match, expectedHash, actualHash, null, null, actual.LastAltered, actual.LastAlteredBy);
+            return new ComparisonResult(expected.Identifier, ComparisonStatus.Match, expectedHash, actualHash, expected.Definition, actual.Definition, null, null, actual.LastAltered, actual.LastAlteredBy);
 
         var diff = definitionDiffer.CreateDiff(normalizedExpectedDefinition, normalizedActualDefinition);
 
-        return new ComparisonResult(expected.Identifier, ComparisonStatus.Modified, expectedHash, actualHash, diff, null, actual.LastAltered, actual.LastAlteredBy);
+        return new ComparisonResult(expected.Identifier, ComparisonStatus.Modified, expectedHash, actualHash, expected.Definition, actual.Definition, diff, null, actual.LastAltered, actual.LastAlteredBy);
     }
 }

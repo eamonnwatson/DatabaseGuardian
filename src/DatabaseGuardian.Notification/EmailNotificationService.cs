@@ -1,4 +1,5 @@
 using FluentEmail.Core;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using DatabaseGuardian.Core.Enums;
@@ -10,9 +11,9 @@ using System.Text;
 
 namespace DatabaseGuardian.Notification;
 
-internal sealed class EmailNotificationService(IFluentEmailFactory fluentEmailFactory, IOptions<NotificationOptions> options, ILogger<EmailNotificationService> logger) : INotificationService
+internal sealed class EmailNotificationService(IServiceScopeFactory scopeFactory, IOptions<NotificationOptions> options, ILogger<EmailNotificationService> logger) : INotificationService
 {
-    private readonly IFluentEmailFactory fluentEmailFactory = fluentEmailFactory ?? throw new ArgumentNullException(nameof(fluentEmailFactory));
+    private readonly IServiceScopeFactory scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
     private readonly NotificationOptions notificationOptions = options?.Value ?? throw new ArgumentNullException(nameof(options));
     private readonly ILogger<EmailNotificationService> logger = logger;
 
@@ -49,6 +50,11 @@ internal sealed class EmailNotificationService(IFluentEmailFactory fluentEmailFa
         var subject = $"{notificationOptions.SubjectPrefix} - Drifted: {drifted}, Errors: {errored}, Total: {results.Count}";
         var htmlBody = BuildHtmlBody(results.Count, matched, notChecked, drifted, errored, driftedResults, sinceDate);
 
+        cancellationToken.ThrowIfCancellationRequested();
+
+        using var scope = scopeFactory.CreateScope();
+        var fluentEmailFactory = scope.ServiceProvider.GetRequiredService<IFluentEmailFactory>();
+
         var email = fluentEmailFactory
             .Create()
             .SetFrom(notificationOptions.FromAddress)
@@ -57,8 +63,6 @@ internal sealed class EmailNotificationService(IFluentEmailFactory fluentEmailFa
 
         foreach (var toAddress in toAddresses)
             email.To(toAddress);
-
-        cancellationToken.ThrowIfCancellationRequested();
 
         var sendResponse = await email.SendAsync(cancellationToken).ConfigureAwait(false);
 

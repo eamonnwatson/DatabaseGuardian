@@ -84,7 +84,7 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
             return Result.Fail(new Error($"Object '{identifier.FullyQualifiedName}' was not found in Snowflake.").WithMetadata("NotFound", true));
         }
 
-        var lastAlteredBy = await GetLastAlteredByAsync(connection, identifier, cancellationToken).ConfigureAwait(false);
+        var lastAlteredBy = await GetLastAlteredByAsync(connection, identifier, lastAltered, cancellationToken).ConfigureAwait(false);
 
         logger.LogDebug("Object {ObjectIdentifier} Last Altered By: {LastAlteredBy}", identifier, lastAlteredBy ?? "Unknown");
 
@@ -163,17 +163,22 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
                     : null;
     }
 
-    private async Task<string?> GetLastAlteredByAsync(SnowflakeDbConnection connection, DatabaseObjectIdentifier identifier, CancellationToken cancellationToken)
+    private async Task<string?> GetLastAlteredByAsync(SnowflakeDbConnection connection, DatabaseObjectIdentifier identifier, DateTimeOffset? lastAltered, CancellationToken cancellationToken)
     {
-
         var name = EscapeIdentifier(identifier.Name);
 
+        var timeFilter = lastAltered.HasValue
+            ? $"START_TIME BETWEEN DATEADD('hour', -1, '{lastAltered.Value.UtcDateTime:yyyy-MM-dd HH:mm:ss} +00:00'::TIMESTAMP_LTZ) AND DATEADD('hour', 1, '{lastAltered.Value.UtcDateTime:yyyy-MM-dd HH:mm:ss} +00:00'::TIMESTAMP_LTZ)"
+            : "START_TIME >= DATEADD('day', -30, CURRENT_TIMESTAMP())";
+
         await using var command = connection.CreateCommand();
+
+        command.CommandTimeout = 15;
         command.CommandText = $"""
             SELECT USER_NAME
             FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
             WHERE 
-                START_TIME >= DATEADD('day', -2, CURRENT_TIMESTAMP()) AND
+                {timeFilter} AND
                 EXECUTION_STATUS = 'SUCCESS' AND 
                 QUERY_TYPE       IN ('CREATE', 'CREATE_TABLE', 'CREATE_TABLE_AS_SELECT', 'CREATE_TASK', 'CREATE_VIEW', 'ALTER', 'ALTER_TABLE', 'ALTER_TABLE_ADD_COLUMN', 'DROP', 'DROP_TASK') AND
                 CONTAINS(UPPER(QUERY_TEXT), UPPER('{name}'))
@@ -183,9 +188,21 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
 
         logger.LogDebug("Retrieving last altered user for {ObjectIdentifier} using SQL: {Sql}", identifier, command.CommandText);
 
-        var result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-        return result is DBNull or null ? null : Convert.ToString(result);
-
+        try
+        {
+            var result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+            return result is DBNull or null ? null : Convert.ToString(result);
+        }
+        catch (SnowflakeDbException ex) when (ex.Message.Contains("timeout", StringComparison.OrdinalIgnoreCase))
+        {
+            logger.LogWarning("Timeout retrieving last altered user for {ObjectIdentifier}, defaulting to unknown", identifier);
+            return null;
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("Timeout retrieving last altered user for {ObjectIdentifier}, defaulting to unknown", identifier);
+            return null;
+        }
     }
 
     private static string? BuildLastAlteredQuery(DatabaseObjectIdentifier identifier)

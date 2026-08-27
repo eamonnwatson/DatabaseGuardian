@@ -1,19 +1,26 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using DatabaseGuardian.Core.Enums;
 using DatabaseGuardian.Core.Extensions;
 using DatabaseGuardian.Core.Interfaces;
+using DatabaseGuardian.Core.Options;
 
 namespace DatabaseGuardian.Console;
 
-internal sealed class GuardianWorker(IDriftDetectionService driftDetectionService, INotificationService notificationService, IHostApplicationLifetime lifetime, ILogger<GuardianWorker> logger) : BackgroundService
+internal sealed class GuardianWorker(IDriftDetectionService driftDetectionService, INotificationService notificationService, IHostApplicationLifetime lifetime, IOptions<DriftDetectionOptions> options, ILogger<GuardianWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
         {
+            var includeAllDefinitions = options.Value.IncludeAllDefinitions;
             var sinceDate = DateTimeOffset.UtcNow.AddDays(-1);
-            logger.LogInformation("Checking for drift since {SinceDate}", sinceDate.ToDefaultOutputString());
+
+            if (includeAllDefinitions)
+                logger.LogInformation("Checking for drift in include-all-definitions mode");
+            else
+                logger.LogInformation("Checking for drift since {SinceDate}", sinceDate.ToDefaultOutputString());
 
             var result = await driftDetectionService.CheckAsync(sinceDate, stoppingToken).ConfigureAwait(false);
 
