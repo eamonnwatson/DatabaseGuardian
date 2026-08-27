@@ -43,7 +43,7 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
                 }
 
                 logger.LogInformation("Retrieved Snowflake object {ObjectIdentifier} Last Altered: {LastAltered}, Last Altered By: {LastAlteredBy}, Is Altered: {IsAltered}", identifier, objectResult.Value.LastAltered?.ToDefaultOutputString() ?? "Unknown", objectResult.Value.LastAlteredBy ?? "Unknown", objectResult.Value.IsAltered);
-                
+
                 actualObjects.Add(objectResult.Value);
             }
 
@@ -180,7 +180,7 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
             ORDER BY START_TIME DESC
             LIMIT 1
             """;
-            
+
         logger.LogDebug("Retrieving last altered user for {ObjectIdentifier} using SQL: {Sql}", identifier, command.CommandText);
 
         var result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);

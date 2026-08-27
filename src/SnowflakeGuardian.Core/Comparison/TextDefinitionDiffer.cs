@@ -1,5 +1,5 @@
-using System.Text;
 using SnowflakeGuardian.Core.Interfaces;
+using System.Text;
 
 namespace SnowflakeGuardian.Core.Comparison;
 

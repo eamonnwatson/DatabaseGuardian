@@ -1,6 +1,6 @@
+using SnowflakeGuardian.Core.Interfaces;
 using System.Security.Cryptography;
 using System.Text;
-using SnowflakeGuardian.Core.Interfaces;
 
 namespace SnowflakeGuardian.Core.Comparison;
 

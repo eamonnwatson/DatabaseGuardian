@@ -16,6 +16,8 @@ public sealed record class DatabaseObjectIdentifier(DatabaseObjectType Type, str
 
     public string FullyQualifiedName => $"{Database}.{Schema}.{Name}{FormatSignature(Signature)}";
 
+    public override string ToString() => FullyQualifiedName;
+
     private static string ValidateRequired(string value, string parameterName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value, parameterName);

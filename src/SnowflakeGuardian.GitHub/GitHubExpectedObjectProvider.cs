@@ -199,14 +199,14 @@ internal sealed class GitHubExpectedObjectProvider(IOptions<GitHubOptions> optio
     private static string PluralFolderName(DatabaseObjectType type) => type switch
     {
         DatabaseObjectType.Procedure => "Procedures",
-        DatabaseObjectType.Function  => "Functions",
-        DatabaseObjectType.View      => "Views",
-        DatabaseObjectType.Table     => "Tables",
-        DatabaseObjectType.Task      => "Tasks",
-        DatabaseObjectType.Stream    => "Streams",
-        DatabaseObjectType.Sequence  => "Sequences",
-        DatabaseObjectType.Stage     => "Stages",
-        DatabaseObjectType.Pipe      => "Pipes",
-        _                            => type.ToString() + "s",
+        DatabaseObjectType.Function => "Functions",
+        DatabaseObjectType.View => "Views",
+        DatabaseObjectType.Table => "Tables",
+        DatabaseObjectType.Task => "Tasks",
+        DatabaseObjectType.Stream => "Streams",
+        DatabaseObjectType.Sequence => "Sequences",
+        DatabaseObjectType.Stage => "Stages",
+        DatabaseObjectType.Pipe => "Pipes",
+        _ => type.ToString() + "s",
     };
 }

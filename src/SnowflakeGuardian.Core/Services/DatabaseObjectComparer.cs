@@ -1,5 +1,4 @@
 using FluentResults;
-using Microsoft.Extensions.Logging;
 using SnowflakeGuardian.Core.Enums;
 using SnowflakeGuardian.Core.Interfaces;
 using SnowflakeGuardian.Core.Models;
