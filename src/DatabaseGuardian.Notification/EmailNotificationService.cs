@@ -128,14 +128,14 @@ internal sealed class EmailNotificationService(IServiceScopeFactory scopeFactory
         {
             var changedBy = string.IsNullOrWhiteSpace(item.LastAlteredBy) ? "Unknown" : item.LastAlteredBy;
             var changedWhen = item.LastAltered?.ToString("yyyy-MM-dd HH:mm:ss zzz") ?? "Unknown";
-            var changeDescription = BuildChangeDescription(item);
+            var changeContent = BuildChangeContent(item);
 
             builder.Append("<tr>");
             builder.Append($"<td style='padding:8px;border:1px solid #d1d5db;vertical-align:top;'><strong>{WebUtility.HtmlEncode(item.Identifier.FullyQualifiedName)}</strong><br/><span style='color:#6b7280;'>{WebUtility.HtmlEncode(item.Identifier.Type.ToString())}</span></td>");
             builder.Append($"<td style='padding:8px;border:1px solid #d1d5db;vertical-align:top;'>{WebUtility.HtmlEncode(item.Status.ToString())}</td>");
             builder.Append($"<td style='padding:8px;border:1px solid #d1d5db;vertical-align:top;'>{WebUtility.HtmlEncode(changedBy)}</td>");
             builder.Append($"<td style='padding:8px;border:1px solid #d1d5db;vertical-align:top;'>{WebUtility.HtmlEncode(changedWhen)}</td>");
-            builder.Append($"<td style='padding:8px;border:1px solid #d1d5db;vertical-align:top;white-space:pre-wrap;font-family:Consolas, Courier New, monospace;'>{WebUtility.HtmlEncode(changeDescription)}</td>");
+            builder.Append($"<td style='padding:8px;border:1px solid #d1d5db;vertical-align:top;'>{changeContent}</td>");
             builder.Append("</tr>");
         }
 
@@ -144,24 +144,31 @@ internal sealed class EmailNotificationService(IServiceScopeFactory scopeFactory
         return builder.ToString();
     }
 
-    private string BuildChangeDescription(ComparisonResult result)
+    private string BuildChangeContent(ComparisonResult result)
     {
+        if (result.Status is ComparisonStatus.Modified)
+        {
+            if (string.IsNullOrWhiteSpace(result.Diff))
+                return "<div style='font-family:Consolas, Courier New, monospace;white-space:pre-wrap;'>No detailed change information available.</div>";
+
+            return result.Diff.Trim();
+        }
+
         var description = result.Status switch
         {
-            ComparisonStatus.Modified => result.Diff,
             ComparisonStatus.Missing => "Object is missing in Snowflake.",
             ComparisonStatus.Unexpected => "Object exists in Snowflake but not in source.",
             _ => result.ErrorMessage
         };
 
         if (string.IsNullOrWhiteSpace(description))
-            return "No detailed change information available.";
+            description = "No detailed change information available.";
 
         var trimmed = description.Trim();
 
-        if (trimmed.Length <= notificationOptions.MaxChangePreviewLength)
-            return trimmed;
+        if (trimmed.Length > notificationOptions.MaxChangePreviewLength)
+            trimmed = $"{trimmed[..notificationOptions.MaxChangePreviewLength]} ... [truncated]";
 
-        return $"{trimmed[..notificationOptions.MaxChangePreviewLength]} ... [truncated]";
+        return $"<div style='font-family:Consolas, Courier New, monospace;white-space:pre-wrap;'>{WebUtility.HtmlEncode(trimmed)}</div>";
     }
 }
