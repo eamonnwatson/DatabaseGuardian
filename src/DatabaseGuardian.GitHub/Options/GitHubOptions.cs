@@ -31,7 +31,18 @@ public sealed record GitHubOptions
     public string? RootPath { get; set; }
 
     /// <summary>
-    /// Restrict scanning to these database names. When empty, all databases are included.
+    /// Controls how <see cref="Databases"/> is applied.
+    /// <list type="bullet">
+    ///   <item><term><see cref="DatabaseFilterMode.Include"/></term><description>Scan only the listed databases (default).</description></item>
+    ///   <item><term><see cref="DatabaseFilterMode.Exclude"/></term><description>Scan all databases except the listed ones.</description></item>
+    /// </list>
+    /// When <see cref="Databases"/> is empty this property has no effect and all databases are scanned.
+    /// </summary>
+    public DatabaseFilterMode DatabaseFilterMode { get; set; } = DatabaseFilterMode.Include;
+
+    /// <summary>
+    /// Database names used with <see cref="DatabaseFilterMode"/> to include or exclude specific databases.
+    /// When empty, all databases are scanned regardless of <see cref="DatabaseFilterMode"/>.
     /// </summary>
     public IReadOnlyCollection<string> Databases { get; set; } = [];
 

@@ -15,19 +15,21 @@ internal sealed class SqlDefinitionNormalizer(ILogger<SqlDefinitionNormalizer> l
     {
         ArgumentNullException.ThrowIfNull(definition);
 
+        var sanitizedDefinition = definition.TrimStart('\uFEFF');
+
         try
         {
             return type switch
             {
-                DatabaseObjectType.Procedure => NormalizeProcedureOrFunction(definition),
-                DatabaseObjectType.Function => NormalizeProcedureOrFunction(definition),
-                _ => NormalizeSqlLikeDefinition(definition),
+                DatabaseObjectType.Procedure => NormalizeProcedureOrFunction(sanitizedDefinition),
+                DatabaseObjectType.Function => NormalizeProcedureOrFunction(sanitizedDefinition),
+                _ => NormalizeSqlLikeDefinition(sanitizedDefinition),
             };
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Enhanced normalization failed for {ObjectType}, falling back to basic normalization", type);
-            return FallbackNormalization(definition);
+            return FallbackNormalization(sanitizedDefinition);
         }
     }
 
@@ -57,7 +59,7 @@ internal sealed class SqlDefinitionNormalizer(ILogger<SqlDefinitionNormalizer> l
 
     private static string RemoveProcedureQualificationOnCreateLine(string definition)
     {
-        var pattern = "(?im)^(\\s*CREATE\\s+OR\\s+REPLACE\\s+PROCEDURE\\s+)(?:(?:\"[^\"\\r\\n]+\"|[A-Za-z0-9_$]+)\\s*\\.\\s*){1,2}((?:\"[^\"\\r\\n]+\"|[A-Za-z0-9_$]+)\\s*\\()";
+        var pattern = "(?im)^((?:\\uFEFF)?\\s*CREATE\\s+OR\\s+REPLACE\\s+PROCEDURE\\s+)(?:(?:\"[^\"\\r\\n]+\"|[A-Za-z0-9_$]+)\\s*\\.\\s*){1,2}((?:\"[^\"\\r\\n]+\"|[A-Za-z0-9_$]+)\\s*\\()";
         return Regex.Replace(definition, pattern, "$1$2", RegexOptions.None);
     }
 
@@ -127,6 +129,7 @@ internal sealed class SqlDefinitionNormalizer(ILogger<SqlDefinitionNormalizer> l
     private static string FallbackNormalization(string definition)
     {
         var newlineNormalized = definition
+            .TrimStart('\uFEFF')
             .Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace("\r", "\n", StringComparison.Ordinal);
 

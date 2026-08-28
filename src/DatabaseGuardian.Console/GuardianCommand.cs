@@ -1,3 +1,9 @@
+using DatabaseGuardian.Console.Logging;
+using DatabaseGuardian.Core.Extensions;
+using DatabaseGuardian.Core.Options;
+using DatabaseGuardian.GitHub.Extensions;
+using DatabaseGuardian.Notification.Extensions;
+using DatabaseGuardian.Snowflake.Extensions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -5,12 +11,6 @@ using Microsoft.Extensions.Logging;
 using SecretStore.Extensions.Configuration;
 using Serilog;
 using Serilog.Events;
-using DatabaseGuardian.Console.Logging;
-using DatabaseGuardian.Core.Extensions;
-using DatabaseGuardian.Core.Options;
-using DatabaseGuardian.GitHub.Extensions;
-using DatabaseGuardian.Notification.Extensions;
-using DatabaseGuardian.Snowflake.Extensions;
 using System.CommandLine;
 
 namespace DatabaseGuardian.Console;
@@ -33,9 +33,9 @@ internal sealed class GuardianCommand : RootCommand
         {
             var isVerbose = parseResult.GetValue(verboseOption);
 
-        #if DEBUG
+#if DEBUG
             isVerbose = true;
-        #endif
+#endif
 
             if (isVerbose)
             {

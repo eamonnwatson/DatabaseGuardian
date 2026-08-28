@@ -1,10 +1,10 @@
-using FluentResults;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using DatabaseGuardian.Core.Enums;
 using DatabaseGuardian.Core.Interfaces;
 using DatabaseGuardian.Core.Models;
 using DatabaseGuardian.Core.Options;
+using FluentResults;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace DatabaseGuardian.Core.Services;
 
@@ -52,7 +52,7 @@ internal sealed class DriftDetectionService(IExpectedObjectProvider expectedObje
                 if (!includeAllDefinitions && actualObject is not null && !actualObject.IsAltered)
                 {
                     var skippedExpectedHash = ComputeExpectedHash(expected);
-                    results.Add(new ComparisonResult(expected.Identifier, ComparisonStatus.NotChecked, skippedExpectedHash, null, expected.Definition, actualObject.Definition, null, null, actualObject.LastAltered, actualObject.LastAlteredBy));
+                    results.Add(new ComparisonResult(expected.Identifier, ComparisonStatus.NotChecked, skippedExpectedHash, null, expected.Definition, actualObject.Definition, null, null, null, actualObject.LastAltered, actualObject.LastAlteredBy));
                     continue;
                 }
 
@@ -66,12 +66,12 @@ internal sealed class DriftDetectionService(IExpectedObjectProvider expectedObje
 
                 var expectedHash = ComputeExpectedHash(expected);
                 var errorMessage = string.Join("; ", comparisonResult.Errors.Select(error => error.Message));
-                results.Add(new ComparisonResult(expected.Identifier, ComparisonStatus.Error, expectedHash, null, expected.Definition, actualObject?.Definition, null, errorMessage, null, null));
+                results.Add(new ComparisonResult(expected.Identifier, ComparisonStatus.Error, expectedHash, null, expected.Definition, actualObject?.Definition, null, null, errorMessage, null, null));
             }
             catch (Exception exception)
             {
                 var expectedHash = ComputeExpectedHash(expected);
-                results.Add(new ComparisonResult(expected.Identifier, ComparisonStatus.Error, expectedHash, null, expected.Definition, actualObject?.Definition, null, exception.Message, null, null));
+                results.Add(new ComparisonResult(expected.Identifier, ComparisonStatus.Error, expectedHash, null, expected.Definition, actualObject?.Definition, null, null, exception.Message, null, null));
             }
         }
 

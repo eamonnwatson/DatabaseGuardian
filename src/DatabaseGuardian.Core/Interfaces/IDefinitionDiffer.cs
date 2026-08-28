@@ -1,6 +1,9 @@
+using DatabaseGuardian.Core.Models;
+using FluentResults;
+
 namespace DatabaseGuardian.Core.Interfaces;
 
 public interface IDefinitionDiffer
 {
-    string CreateDiff(string expectedDefinition, string actualDefinition);
+    Result<DefinitionDiff> CreateDiff(string expectedDefinition, string actualDefinition);
 }

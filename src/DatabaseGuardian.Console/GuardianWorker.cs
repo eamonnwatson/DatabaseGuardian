@@ -1,10 +1,10 @@
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using DatabaseGuardian.Core.Enums;
 using DatabaseGuardian.Core.Extensions;
 using DatabaseGuardian.Core.Interfaces;
 using DatabaseGuardian.Core.Options;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace DatabaseGuardian.Console;
 

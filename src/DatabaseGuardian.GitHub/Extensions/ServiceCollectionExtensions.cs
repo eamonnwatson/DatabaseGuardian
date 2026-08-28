@@ -1,7 +1,7 @@
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using DatabaseGuardian.Core.Interfaces;
 using DatabaseGuardian.GitHub.Options;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DatabaseGuardian.GitHub.Extensions;
 

@@ -1,11 +1,11 @@
-using FluentEmail.Core;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using DatabaseGuardian.Core.Enums;
 using DatabaseGuardian.Core.Interfaces;
 using DatabaseGuardian.Core.Models;
 using DatabaseGuardian.Notification.Options;
+using FluentEmail.Core;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using System.Net;
 using System.Text;
 
@@ -121,7 +121,6 @@ internal sealed class EmailNotificationService(IServiceScopeFactory scopeFactory
         builder.Append("<th align='left' style='padding:8px;border:1px solid #d1d5db;background:#f3f4f6;'>Status</th>");
         builder.Append("<th align='left' style='padding:8px;border:1px solid #d1d5db;background:#f3f4f6;'>Changed By</th>");
         builder.Append("<th align='left' style='padding:8px;border:1px solid #d1d5db;background:#f3f4f6;'>Changed When</th>");
-        builder.Append("<th align='left' style='padding:8px;border:1px solid #d1d5db;background:#f3f4f6;'>What Changed</th>");
         builder.Append("</tr>");
 
         foreach (var item in driftedResults.OrderBy(result => result.Identifier.Database).ThenBy(result => result.Identifier.Schema).ThenBy(result => result.Identifier.Name))
@@ -135,8 +134,8 @@ internal sealed class EmailNotificationService(IServiceScopeFactory scopeFactory
             builder.Append($"<td style='padding:8px;border:1px solid #d1d5db;vertical-align:top;'>{WebUtility.HtmlEncode(item.Status.ToString())}</td>");
             builder.Append($"<td style='padding:8px;border:1px solid #d1d5db;vertical-align:top;'>{WebUtility.HtmlEncode(changedBy)}</td>");
             builder.Append($"<td style='padding:8px;border:1px solid #d1d5db;vertical-align:top;'>{WebUtility.HtmlEncode(changedWhen)}</td>");
-            builder.Append($"<td style='padding:8px;border:1px solid #d1d5db;vertical-align:top;'>{changeContent}</td>");
             builder.Append("</tr>");
+            builder.Append($"<tr><td colspan='4' style='padding:8px;border:1px solid #d1d5db;border-top:none;vertical-align:top;background:#fcfcfd;'>{changeContent}</td></tr>");
         }
 
         builder.Append("</table>");
@@ -148,10 +147,10 @@ internal sealed class EmailNotificationService(IServiceScopeFactory scopeFactory
     {
         if (result.Status is ComparisonStatus.Modified)
         {
-            if (string.IsNullOrWhiteSpace(result.Diff))
+            if (result.DiffModel is null)
                 return "<div style='font-family:Consolas, Courier New, monospace;white-space:pre-wrap;'>No detailed change information available.</div>";
 
-            return result.Diff.Trim();
+            return BuildHtmlDiffTable(result.DiffModel);
         }
 
         var description = result.Status switch
@@ -170,5 +169,99 @@ internal sealed class EmailNotificationService(IServiceScopeFactory scopeFactory
             trimmed = $"{trimmed[..notificationOptions.MaxChangePreviewLength]} ... [truncated]";
 
         return $"<div style='font-family:Consolas, Courier New, monospace;white-space:pre-wrap;'>{WebUtility.HtmlEncode(trimmed)}</div>";
+    }
+
+    private static string BuildHtmlDiffTable(DefinitionDiff diff)
+    {
+        var rowCount = Math.Max(diff.OldLines.Count, diff.NewLines.Count);
+
+        if (rowCount is 0)
+            return "<div style='font-family:Consolas, Courier New, monospace;'>No differences.</div>";
+
+        var imaginaryLine = new DefinitionDiffPiece(string.Empty, DiffChangeType.Imaginary, null, []);
+        var rowsBuilder = new StringBuilder();
+
+        for (var index = 0; index < rowCount; index++)
+        {
+            var left = index < diff.OldLines.Count ? diff.OldLines[index] : imaginaryLine;
+            var right = index < diff.NewLines.Count ? diff.NewLines[index] : imaginaryLine;
+
+            if (!IsChangedRow(left, right))
+                continue;
+
+            rowsBuilder.Append("<tr>");
+            rowsBuilder.Append($"<td style='padding:4px 6px;border:1px solid #e5e7eb;background:{GetLineNumberBackground(left.Type)};color:#6b7280;vertical-align:top;'>{FormatLineNumber(left.Position)}</td>");
+            rowsBuilder.Append($"<td style='padding:4px 6px;border:1px solid #e5e7eb;background:{GetLineBackground(left.Type, true)};white-space:pre-wrap;word-break:break-word;vertical-align:top;'>{FormatLine(left)}</td>");
+            rowsBuilder.Append($"<td style='padding:4px 6px;border:1px solid #e5e7eb;background:{GetLineNumberBackground(right.Type)};color:#6b7280;vertical-align:top;'>{FormatLineNumber(right.Position)}</td>");
+            rowsBuilder.Append($"<td style='padding:4px 6px;border:1px solid #e5e7eb;background:{GetLineBackground(right.Type, false)};white-space:pre-wrap;word-break:break-word;vertical-align:top;'>{FormatLine(right)}</td>");
+            rowsBuilder.Append("</tr>");
+        }
+
+        if (rowsBuilder.Length is 0)
+            return "<div style='font-family:Consolas, Courier New, monospace;'>No differences.</div>";
+
+        var builder = new StringBuilder();
+        builder.Append("<table role='presentation' cellpadding='0' cellspacing='0' style='border-collapse:collapse;width:100%;min-width:640px;font-family:Consolas, Courier New, monospace;font-size:12px;'>");
+        builder.Append("<tr>");
+        builder.Append("<th align='left' style='padding:6px;border:1px solid #d1d5db;background:#f3f4f6;width:40px;'>#</th>");
+        builder.Append("<th align='left' style='padding:6px;border:1px solid #d1d5db;background:#f3f4f6;'>Expected</th>");
+        builder.Append("<th align='left' style='padding:6px;border:1px solid #d1d5db;background:#f3f4f6;width:40px;'>#</th>");
+        builder.Append("<th align='left' style='padding:6px;border:1px solid #d1d5db;background:#f3f4f6;'>Actual</th>");
+        builder.Append("</tr>");
+        builder.Append(rowsBuilder);
+        builder.Append("</table>");
+        return builder.ToString();
+    }
+
+    private static bool IsChangedRow(DefinitionDiffPiece left, DefinitionDiffPiece right) =>
+        left.Type is not DiffChangeType.Unchanged || right.Type is not DiffChangeType.Unchanged;
+
+    private static string GetLineBackground(DiffChangeType changeType, bool isLeftSide) =>
+        changeType switch
+        {
+            DiffChangeType.Inserted when !isLeftSide => "#ecfdf3",
+            DiffChangeType.Deleted when isLeftSide => "#fef2f2",
+            DiffChangeType.Modified => "#fff7ed",
+            DiffChangeType.Imaginary => "#f9fafb",
+            _ => "#ffffff"
+        };
+
+    private static string GetLineNumberBackground(DiffChangeType changeType) =>
+        changeType switch
+        {
+            DiffChangeType.Inserted => "#dcfce7",
+            DiffChangeType.Deleted => "#fee2e2",
+            DiffChangeType.Modified => "#ffedd5",
+            DiffChangeType.Imaginary => "#f3f4f6",
+            _ => "#f9fafb"
+        };
+
+    private static string FormatLineNumber(int? position) =>
+        position is null or <= 0 ? "&nbsp;" : position.Value.ToString();
+
+    private static string FormatLine(DefinitionDiffPiece piece)
+    {
+        if (piece.Type is DiffChangeType.Imaginary)
+            return "&nbsp;";
+
+        if (piece.Type is DiffChangeType.Modified && piece.SubPieces is { Count: > 0 })
+            return string.Concat(piece.SubPieces.Select(FormatSubPiece));
+
+        var encoded = WebUtility.HtmlEncode(piece.Text ?? string.Empty);
+        return string.IsNullOrEmpty(encoded) ? "&nbsp;" : encoded;
+    }
+
+    private static string FormatSubPiece(DefinitionDiffPiece piece)
+    {
+        var encoded = WebUtility.HtmlEncode(piece.Text ?? string.Empty);
+        if (string.IsNullOrEmpty(encoded))
+            encoded = "&nbsp;";
+
+        return piece.Type switch
+        {
+            DiffChangeType.Inserted => $"<span style='background:#bbf7d0;'>{encoded}</span>",
+            DiffChangeType.Deleted => $"<span style='background:#fecaca;text-decoration:line-through;'>{encoded}</span>",
+            _ => encoded
+        };
     }
 }

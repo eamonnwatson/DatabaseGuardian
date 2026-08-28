@@ -1,7 +1,7 @@
-using Serilog;
-using Serilog.Events;
 using DatabaseGuardian.Console;
 using DatabaseGuardian.Console.Logging;
+using Serilog;
+using Serilog.Events;
 
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()

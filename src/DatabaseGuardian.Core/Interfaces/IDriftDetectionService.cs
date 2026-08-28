@@ -1,5 +1,5 @@
-using FluentResults;
 using DatabaseGuardian.Core.Models;
+using FluentResults;
 
 namespace DatabaseGuardian.Core.Interfaces;
 

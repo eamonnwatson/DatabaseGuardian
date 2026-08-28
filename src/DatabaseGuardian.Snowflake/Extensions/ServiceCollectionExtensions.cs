@@ -1,6 +1,6 @@
-using Microsoft.Extensions.DependencyInjection;
 using DatabaseGuardian.Core.Interfaces;
 using DatabaseGuardian.Snowflake.Options;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DatabaseGuardian.Snowflake.Extensions;
 

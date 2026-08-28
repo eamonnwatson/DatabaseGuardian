@@ -10,6 +10,7 @@
 
   <ItemGroup>
 	<PackageReference Include="Microsoft.NET.Test.Sdk" />
+	<PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
 	<PackageReference Include="Moq" />
 	<PackageReference Include="xUnit.v3" />
 	<PackageReference Include="xunit.runner.visualstudio">

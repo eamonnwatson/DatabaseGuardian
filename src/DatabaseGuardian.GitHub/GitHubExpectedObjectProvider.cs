@@ -1,11 +1,11 @@
-using FluentResults;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-using Octokit;
 using DatabaseGuardian.Core.Enums;
 using DatabaseGuardian.Core.Interfaces;
 using DatabaseGuardian.Core.Models;
 using DatabaseGuardian.GitHub.Options;
+using FluentResults;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Octokit;
 using System.Collections.ObjectModel;
 
 namespace DatabaseGuardian.GitHub;

@@ -134,6 +134,21 @@ public class SqlDefinitionNormalizerTests
     }
 
     [Fact]
+    public void Normalize_ProcedureQualificationWithBom_Match()
+    {
+        // Arrange
+        var qualifiedWithBom = "\uFEFFCREATE OR REPLACE PROCEDURE CXONEDEDICATED.MODELED.SP_AGR_GETREPEATCALLER(P_CALLDATE DATE DEFAULT NULL)";
+        var unqualified = "CREATE OR REPLACE PROCEDURE SP_AGR_GETREPEATCALLER(P_CALLDATE DATE DEFAULT NULL)";
+
+        // Act
+        var normalizedQualifiedWithBom = normalizer.Normalize(DatabaseObjectType.Procedure, qualifiedWithBom);
+        var normalizedUnqualified = normalizer.Normalize(DatabaseObjectType.Procedure, unqualified);
+
+        // Assert
+        Assert.Equal(normalizedUnqualified, normalizedQualifiedWithBom);
+    }
+
+    [Fact]
     public void Normalize_DifferentLiteralValues_ShouldDrift()
     {
         // Arrange
@@ -405,7 +420,7 @@ public class SqlDefinitionNormalizerTests
 
         while (current is not null)
         {
-            var candidate = Path.Combine([current.FullName, ..relativePathSegments]);
+            var candidate = Path.Combine([current.FullName, .. relativePathSegments]);
             if (File.Exists(candidate))
             {
                 return candidate;
