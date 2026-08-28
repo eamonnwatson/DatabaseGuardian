@@ -32,10 +32,7 @@ internal sealed class DriftDetectionService(IExpectedObjectProvider expectedObje
             .ConfigureAwait(false);
 
         if (actualBatchResult.IsFailed)
-        {
-            logger.LogError("Failed to fetch actual Snowflake objects: {Errors}", string.Join("; ", actualBatchResult.Errors.Select(error => error.Message)));
             return Result.Fail(actualBatchResult.Errors);
-        }
 
         var actualObjectsByIdentifier = actualBatchResult.Value.ToDictionary(actual => actual.Identifier);
         var results = new List<ComparisonResult>(expectedObjects.Count);

@@ -23,7 +23,7 @@ internal sealed class GitHubExpectedObjectProvider(IOptions<GitHubOptions> optio
     {
         try
         {
-            logger.LogDebug("Retrieving expected objects from GitHub repository {Owner}/{Repository}", githubOptions.RepositoryOwner, githubOptions.RepositoryName);
+            logger.LogInformation("Retrieving expected objects from GitHub repository {Owner}/{Repository}", githubOptions.RepositoryOwner, githubOptions.RepositoryName);
 
             var client = BuildClient();
             var objects = new List<ExpectedDatabaseObject>();
@@ -55,7 +55,7 @@ internal sealed class GitHubExpectedObjectProvider(IOptions<GitHubOptions> optio
 
                 var identifier = new DatabaseObjectIdentifier(parsedPath.ObjectType, parsedPath.Database, parsedPath.Schema, parsedPath.ObjectName, null);
                 objects.Add(new ExpectedDatabaseObject(identifier, fileResult.Value.Content, sqlEntry.Path, fileResult.Value.Sha));
-                logger.LogInformation("Added expected object {ObjectIdentifier} from {FilePath}", identifier, sqlEntry.Path);
+                logger.LogDebug("Added expected object {ObjectIdentifier} from {FilePath}", identifier, sqlEntry.Path);
             }
 
             if (errors.Count > 0 && objects.Count == 0)

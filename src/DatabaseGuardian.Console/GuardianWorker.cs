@@ -2,6 +2,7 @@ using DatabaseGuardian.Core.Enums;
 using DatabaseGuardian.Core.Extensions;
 using DatabaseGuardian.Core.Interfaces;
 using DatabaseGuardian.Core.Options;
+using FluentResults;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -27,7 +28,14 @@ internal sealed class GuardianWorker(IDriftDetectionService driftDetectionServic
             if (result.IsFailed)
             {
                 foreach (var error in result.Errors)
-                    logger.LogError("Drift detection failed: {Error}", error.Message);
+                {
+                    var exception = TryGetException(error);
+
+                    if (exception is not null)
+                        logger.LogError(exception, "Drift detection failed: {Error}", error.Message);
+                    else
+                        logger.LogError("Drift detection failed: {Error}", error.Message);
+                }
 
                 return;
             }
@@ -91,5 +99,17 @@ internal sealed class GuardianWorker(IDriftDetectionService driftDetectionServic
         {
             lifetime.StopApplication();
         }
+    }
+
+    private static Exception? TryGetException(IError error)
+    {
+        if (error is IExceptionalError exceptionalError)
+            return exceptionalError.Exception;
+
+        foreach (var reason in error.Reasons)
+            if (reason is IExceptionalError nestedExceptionalError)
+                return nestedExceptionalError.Exception;
+
+        return null;
     }
 }
