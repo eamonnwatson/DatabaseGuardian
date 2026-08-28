@@ -1,5 +1,4 @@
 using DatabaseGuardian.Core.Comparison.Normalizers;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace DatabaseGuardian.Core.Comparison.Parsing;

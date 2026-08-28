@@ -1,12 +1,13 @@
 using DatabaseGuardian.Core.Comparison;
 using DatabaseGuardian.Core.Enums;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace DatabaseGuardian.Core.Tests.Comparison;
 
 public class SqlDefinitionNormalizerTests
 {
-    private readonly SqlDefinitionNormalizer _normalizer = new();
+    private readonly SqlDefinitionNormalizer normalizer = new(NullLogger<SqlDefinitionNormalizer>.Instance);
 
     [Fact]
     public void Normalize_IdenticalDefinitions_Match()
@@ -16,8 +17,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE PROCEDURE TEST_PROC()\nRETURNS VARCHAR\nAS\nBEGIN\n  RETURN 'TEST';\nEND;\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
 
         // Assert
         Assert.Equal(normalized1, normalized2);
@@ -31,8 +32,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE PROCEDURE TEST_PROC()\nRETURNS VARCHAR\nAS\nBEGIN\n    RETURN 'TEST';\nEND;\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
 
         // Assert
         Assert.Equal(normalized1, normalized2);
@@ -46,8 +47,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE PROCEDURE TEST_PROC()\nRETURNS VARCHAR\nAS\nBEGIN\n  RETURN 'TEST';\nEND;\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
 
         // Assert
         Assert.Equal(normalized1, normalized2);
@@ -61,8 +62,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE PROCEDURE TEST_PROC()\nRETURNS VARCHAR\nAS\nBEGIN\n  RETURN 'TEST';\nEND;\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
 
         // Assert
         Assert.Equal(normalized1, normalized2);
@@ -76,8 +77,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE PROCEDURE TEST_PROC(\"P_STARTDATE\" TIMESTAMP_NTZ)\nRETURNS VARCHAR\nAS\nBEGIN\n  RETURN 'TEST';\nEND;\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
 
         // Assert
         Assert.Equal(normalized1, normalized2);
@@ -91,8 +92,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE PROCEDURE TEST_PROC(P_STARTDATE TIMESTAMP_NTZ(9))\nRETURNS VARCHAR\nAS\nBEGIN\n  RETURN 'TEST';\nEND;\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
 
         // Assert
         Assert.Equal(normalized1, normalized2);
@@ -108,8 +109,8 @@ public class SqlDefinitionNormalizerTests
         var snowflakeDefinition = "CREATE OR REPLACE PROCEDURE TEST_PROC()\nRETURNS VARCHAR\nAS 'BEGIN\n  RETURN IFF(TRUE, ''Y'', ''N'');\nEND;'\n";
 
         // Act
-        var normalizedGithub = _normalizer.Normalize(DatabaseObjectType.Procedure, githubDefinition);
-        var normalizedSnowflake = _normalizer.Normalize(DatabaseObjectType.Procedure, snowflakeDefinition);
+        var normalizedGithub = normalizer.Normalize(DatabaseObjectType.Procedure, githubDefinition);
+        var normalizedSnowflake = normalizer.Normalize(DatabaseObjectType.Procedure, snowflakeDefinition);
 
         // Assert
         Assert.Equal(normalizedGithub, normalizedSnowflake);
@@ -125,8 +126,8 @@ public class SqlDefinitionNormalizerTests
         var snowflakeDefinition = "CREATE OR REPLACE PROCEDURE TEST_PROC()\nRETURNS VARCHAR\nAS 'DECLARE\n  V_RESULT VARCHAR;\nBEGIN\n  V_RESULT := ''TEST'';\n  RETURN V_RESULT;\nEND;'\n";
 
         // Act
-        var normalizedSource = _normalizer.Normalize(DatabaseObjectType.Procedure, sourceDefinition);
-        var normalizedSnowflake = _normalizer.Normalize(DatabaseObjectType.Procedure, snowflakeDefinition);
+        var normalizedSource = normalizer.Normalize(DatabaseObjectType.Procedure, sourceDefinition);
+        var normalizedSnowflake = normalizer.Normalize(DatabaseObjectType.Procedure, snowflakeDefinition);
 
         // Assert
         Assert.Equal(normalizedSource, normalizedSnowflake);
@@ -140,8 +141,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE PROCEDURE TEST_PROC()\nRETURNS VARCHAR\nAS\nBEGIN\n  WHERE STATUS = 'INACTIVE';\nEND;\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
 
         // Assert
         Assert.NotEqual(normalized1, normalized2);
@@ -155,8 +156,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE VIEW TEST_VIEW AS\nSELECT * FROM A LEFT JOIN B ON A.ID = B.ID;\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.View, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.View, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.View, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.View, definition2);
 
         // Assert
         Assert.NotEqual(normalized1, normalized2);
@@ -170,8 +171,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE VIEW TEST_VIEW AS\nSELECT * FROM T WHERE STATUS = 'INACTIVE';\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.View, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.View, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.View, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.View, definition2);
 
         // Assert
         Assert.NotEqual(normalized1, normalized2);
@@ -185,8 +186,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE VIEW TEST_VIEW AS\nSELECT * FROM A JOIN B ON A.CODE = B.CODE;\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.View, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.View, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.View, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.View, definition2);
 
         // Assert
         Assert.NotEqual(normalized1, normalized2);
@@ -200,8 +201,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE VIEW TEST_VIEW AS\nSELECT COLUMN_B FROM TABLE1;\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.View, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.View, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.View, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.View, definition2);
 
         // Assert
         Assert.NotEqual(normalized1, normalized2);
@@ -215,8 +216,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE VIEW TEST_VIEW AS\nSELECT LOWER(NAME) FROM TABLE1;\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.View, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.View, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.View, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.View, definition2);
 
         // Assert
         Assert.NotEqual(normalized1, normalized2);
@@ -230,8 +231,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE VIEW TEST_VIEW AS\nSELECT * FROM TABLE1 ORDER BY CREATED_DATE DESC;\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.View, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.View, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.View, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.View, definition2);
 
         // Assert
         Assert.NotEqual(normalized1, normalized2);
@@ -245,8 +246,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE TABLE TEST_TABLE (\n  ID NUMBER,\n  NAME VARCHAR,\n  CREATED_DATE TIMESTAMP_NTZ\n);\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.Table, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.Table, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.Table, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.Table, definition2);
 
         // Assert
         Assert.NotEqual(normalized1, normalized2);
@@ -260,8 +261,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE VIEW TEST_VIEW AS\nSELECT ID, NAME, EMAIL FROM TABLE1;\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.View, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.View, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.View, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.View, definition2);
 
         // Assert
         Assert.NotEqual(normalized1, normalized2);
@@ -275,8 +276,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE PROCEDURE TEST_PROC()\nRETURNS VARCHAR\nAS\nBEGIN\n  RETURN 'NEW';\nEND;\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
 
         // Assert
         Assert.NotEqual(normalized1, normalized2);
@@ -290,8 +291,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE FUNCTION TEST_FUNC(P_VALUE NUMBER)\nRETURNS NUMBER\nAS\nBEGIN\n  RETURN P_VALUE * 3;\nEND;\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.Function, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.Function, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.Function, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.Function, definition2);
 
         // Assert
         Assert.NotEqual(normalized1, normalized2);
@@ -304,7 +305,7 @@ public class SqlDefinitionNormalizerTests
         var definition = "";
 
         // Act
-        var normalized = _normalizer.Normalize(DatabaseObjectType.Procedure, definition);
+        var normalized = normalizer.Normalize(DatabaseObjectType.Procedure, definition);
 
         // Assert
         Assert.Empty(normalized);
@@ -317,7 +318,7 @@ public class SqlDefinitionNormalizerTests
         var definition = "   \n\n   \n   ";
 
         // Act
-        var normalized = _normalizer.Normalize(DatabaseObjectType.Procedure, definition);
+        var normalized = normalizer.Normalize(DatabaseObjectType.Procedure, definition);
 
         // Assert
         Assert.Empty(normalized);
@@ -331,8 +332,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE TABLE TEST_TABLE (NAME VARCHAR(16777216));\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.Table, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.Table, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.Table, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.Table, definition2);
 
         // Assert
         Assert.Equal(normalized1, normalized2);
@@ -346,8 +347,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE TABLE TEST_TABLE (AMOUNT NUMBER(38,0));\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.Table, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.Table, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.Table, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.Table, definition2);
 
         // Assert
         Assert.Equal(normalized1, normalized2);
@@ -361,8 +362,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "CREATE OR REPLACE PROCEDURE TEST_PROC()   \nRETURNS VARCHAR   \nAS   \nBEGIN   \n  RETURN 'TEST';   \nEND;   \n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
 
         // Assert
         Assert.Equal(normalized1, normalized2);
@@ -376,8 +377,8 @@ public class SqlDefinitionNormalizerTests
         var definition2 = "create or replace procedure TEST_PROC()\nreturns varchar\nas\nbegin\n  return 'TEST';\nend;\n";
 
         // Act
-        var normalized1 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
-        var normalized2 = _normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
+        var normalized1 = normalizer.Normalize(DatabaseObjectType.Procedure, definition1);
+        var normalized2 = normalizer.Normalize(DatabaseObjectType.Procedure, definition2);
 
         // Assert
         Assert.Equal(normalized1, normalized2);
@@ -391,8 +392,8 @@ public class SqlDefinitionNormalizerTests
         var snowflakeDefinition = File.ReadAllText(GetRepoFilePath("tests", "TestFiles", "snowflake.txt"));
 
         // Act
-        var normalizedGithub = _normalizer.Normalize(DatabaseObjectType.Procedure, githubDefinition);
-        var normalizedSnowflake = _normalizer.Normalize(DatabaseObjectType.Procedure, snowflakeDefinition);
+        var normalizedGithub = normalizer.Normalize(DatabaseObjectType.Procedure, githubDefinition);
+        var normalizedSnowflake = normalizer.Normalize(DatabaseObjectType.Procedure, snowflakeDefinition);
 
         // Assert
         Assert.Equal(normalizedGithub, normalizedSnowflake);
@@ -416,3 +417,4 @@ public class SqlDefinitionNormalizerTests
         throw new FileNotFoundException($"Could not locate file: {Path.Combine(relativePathSegments)}");
     }
 }
+

@@ -3,17 +3,13 @@ using DatabaseGuardian.Core.Comparison.Parsing;
 using DatabaseGuardian.Core.Enums;
 using DatabaseGuardian.Core.Interfaces;
 using Microsoft.Extensions.Logging;
+using System.Text.RegularExpressions;
 
 namespace DatabaseGuardian.Core.Comparison;
 
-internal sealed class SqlDefinitionNormalizer : IDefinitionNormalizer
+internal sealed class SqlDefinitionNormalizer(ILogger<SqlDefinitionNormalizer> logger) : IDefinitionNormalizer
 {
-    private readonly ILogger<SqlDefinitionNormalizer>? _logger;
-
-    public SqlDefinitionNormalizer(ILogger<SqlDefinitionNormalizer>? logger = null)
-    {
-        _logger = logger;
-    }
+    private readonly ILogger<SqlDefinitionNormalizer> logger = logger;
 
     public string Normalize(DatabaseObjectType type, string definition)
     {
@@ -30,7 +26,7 @@ internal sealed class SqlDefinitionNormalizer : IDefinitionNormalizer
         }
         catch (Exception ex)
         {
-            _logger?.LogWarning(ex, "Enhanced normalization failed for {ObjectType}, falling back to basic normalization", type);
+            logger.LogWarning(ex, "Enhanced normalization failed for {ObjectType}, falling back to basic normalization", type);
             return FallbackNormalization(definition);
         }
     }
@@ -45,12 +41,34 @@ internal sealed class SqlDefinitionNormalizer : IDefinitionNormalizer
         // Step 1: Extract and unescape procedure/function body if wrapped in AS '...'
         if (ProcedureFunctionBodyExtractor.HasBodyWrapper(working))
         {
-            _logger?.LogDebug("Extracting procedure/function body from AS '...' wrapper");
+            logger.LogDebug("Extracting procedure/function body from AS '...' wrapper");
             working = ProcedureFunctionBodyExtractor.ExtractAndUnescapeBody(working);
         }
 
-        // Step 2: Apply full SQL normalization pipeline
+        // Step 2: Snowflake GET_DDL can include fully qualified names on CREATE line; strip database/schema for procedure name.
+        working = RemoveProcedureQualificationOnCreateLine(working);
+
+        // Step 3: Keep procedure body only through the final END keyword (without trailing semicolon or any extra text).
+        working = TrimAfterFinalEndKeyword(working);
+
+        // Step 4: Apply full SQL normalization pipeline
         return NormalizeSqlLikeDefinition(working);
+    }
+
+    private static string RemoveProcedureQualificationOnCreateLine(string definition)
+    {
+        var pattern = "(?im)^(\\s*CREATE\\s+OR\\s+REPLACE\\s+PROCEDURE\\s+)(?:(?:\"[^\"\\r\\n]+\"|[A-Za-z0-9_$]+)\\s*\\.\\s*){1,2}((?:\"[^\"\\r\\n]+\"|[A-Za-z0-9_$]+)\\s*\\()";
+        return Regex.Replace(definition, pattern, "$1$2", RegexOptions.None);
+    }
+
+    private static string TrimAfterFinalEndKeyword(string definition)
+    {
+        var matches = Regex.Matches(definition, @"\bEND\b", RegexOptions.IgnoreCase);
+        if (matches.Count is 0)
+            return definition;
+
+        var finalEnd = matches[^1];
+        return definition[..(finalEnd.Index + finalEnd.Length)];
     }
 
     /// <summary>
@@ -63,33 +81,41 @@ internal sealed class SqlDefinitionNormalizer : IDefinitionNormalizer
         try
         {
             // Step 1: Parse SQL
-            var parser = new SnowflakeSqlParser(_logger);
-            var parseResult = parser.Parse(definition);
+            var parseResult = SnowflakeSqlParser.Parse(definition);
 
-            if (!parseResult.IsSuccess || parseResult.Components is null)
+            if (parseResult.IsFailed)
             {
-                _logger?.LogDebug("SQL parsing failed: {Error}, using fallback normalization", parseResult.ErrorMessage);
+                var errorMessage = string.Join("; ", parseResult.Errors.Select(error => error.Message));
+                logger.LogDebug("SQL parsing failed: {Error}, using fallback normalization", errorMessage);
                 return FallbackNormalization(definition);
             }
 
+            var components = parseResult.Value;
+
             // Step 2: Normalize the parsed components
-            var normalizedSql = SqlAstNormalizer.Normalize(parseResult.Components);
+            var normalizedSql = SqlAstNormalizer.Normalize(components);
 
             // Step 3: Generate canonical form
-            var generator = new CanonicalSqlGenerator(_logger);
-            var canonical = generator.Generate(new SqlComponents
+            var generateResult = CanonicalSqlGenerator.Generate(new SqlComponents
             {
                 OriginalSql = definition,
                 NormalizedSql = normalizedSql,
                 IsValid = true,
-                ObjectType = parseResult.Components.ObjectType
+                ObjectType = components.ObjectType
             });
 
-            return canonical;
+            if (generateResult.IsFailed)
+            {
+                var errorMessage = string.Join("; ", generateResult.Errors.Select(e => e.Message));
+                logger.LogDebug("Canonical SQL generation failed: {Error}, using fallback normalization", errorMessage);
+                return FallbackNormalization(definition);
+            }
+
+            return generateResult.Value;
         }
         catch (Exception ex)
         {
-            _logger?.LogWarning(ex, "Enhanced normalization pipeline failed, using fallback");
+            logger.LogWarning(ex, "Enhanced normalization pipeline failed, using fallback");
             return FallbackNormalization(definition);
         }
     }

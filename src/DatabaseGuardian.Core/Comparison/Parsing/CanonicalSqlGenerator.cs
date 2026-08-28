@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Logging;
+using FluentResults;
 
 namespace DatabaseGuardian.Core.Comparison.Parsing;
 
@@ -6,29 +6,21 @@ namespace DatabaseGuardian.Core.Comparison.Parsing;
 /// Generates canonical SQL strings from normalized SQL components.
 /// Ensures consistent, deterministic output for comparison purposes.
 /// </summary>
-internal sealed class CanonicalSqlGenerator
+internal static class CanonicalSqlGenerator
 {
-    private readonly ILogger? _logger;
-
-    public CanonicalSqlGenerator(ILogger? logger = null)
-    {
-        _logger = logger;
-    }
 
     /// <summary>
     /// Generates a canonical SQL string from parsed and normalized components.
     /// </summary>
     /// <param name="components">The normalized SQL components.</param>
-    /// <returns>Canonical SQL string suitable for hashing and comparison.</returns>
-    public string Generate(SqlComponents components)
+    /// <returns>A <see cref="Result{T}"/> containing the canonical SQL string suitable for hashing and comparison, or errors on failure.</returns>
+    public static Result<string> Generate(SqlComponents components)
     {
-        ArgumentNullException.ThrowIfNull(components);
+        if (components is null)
+            return Result.Fail("SQL components must not be null.");
 
         if (!components.IsValid)
-        {
-            _logger?.LogWarning("Generating canonical SQL from invalid components, returning original");
-            return components.OriginalSql;
-        }
+            return Result.Fail("SQL components are invalid; cannot generate canonical form.");
 
         // The normalized SQL from SqlAstNormalizer is already in canonical form
         // This method serves as a final validation and potential future extension point

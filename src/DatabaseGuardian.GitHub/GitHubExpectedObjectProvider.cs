@@ -64,7 +64,7 @@ internal sealed class GitHubExpectedObjectProvider(IOptions<GitHubOptions> optio
                 return Result.Fail(errors);
             }
 
-            var result = Result.Ok<IReadOnlyCollection<ExpectedDatabaseObject>>(objects);
+            Result<IReadOnlyCollection<ExpectedDatabaseObject>> result = objects;
 
             foreach (var error in errors)
                 result.WithError(error);

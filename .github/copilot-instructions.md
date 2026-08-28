@@ -52,6 +52,7 @@ DatabaseGuardian/
 
 ## Logging
 - Use `Microsoft.Extensions.Logging` for application instrumentation.
+- Keep `ILogger` dependencies non-nullable.
 - Focus debug/info logs on major decision points and external calls.
 
 ## Build & Development

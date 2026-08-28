@@ -1,7 +1,8 @@
-using Microsoft.Extensions.DependencyInjection;
 using DatabaseGuardian.Core.Comparison;
 using DatabaseGuardian.Core.Interfaces;
 using DatabaseGuardian.Core.Services;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace DatabaseGuardian.Core.Extensions;
 
@@ -11,11 +12,7 @@ public static class ServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddTransient<IDefinitionNormalizer>(sp =>
-        {
-            var logger = sp.GetService<Microsoft.Extensions.Logging.ILogger<SqlDefinitionNormalizer>>();
-            return new SqlDefinitionNormalizer(logger);
-        });
+        services.AddTransient<IDefinitionNormalizer,SqlDefinitionNormalizer>();
         services.AddTransient<IDefinitionHasher, Sha256DefinitionHasher>();
         services.AddTransient<IDefinitionDiffer, TextDefinitionDiffer>();
         services.AddTransient<IDatabaseObjectComparer, DatabaseObjectComparer>();

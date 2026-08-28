@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Logging;
+using FluentResults;
 
 namespace DatabaseGuardian.Core.Comparison.Parsing;
 
@@ -7,21 +7,14 @@ namespace DatabaseGuardian.Core.Comparison.Parsing;
 /// Focuses on extracting and normalizing key SQL components rather than full semantic parsing.
 /// Provides fallback to basic text normalization if parsing encounters issues.
 /// </summary>
-internal sealed class SnowflakeSqlParser
+internal static class SnowflakeSqlParser
 {
-    private readonly ILogger? _logger;
-
-    public SnowflakeSqlParser(ILogger? logger = null)
-    {
-        _logger = logger;
-    }
-
     /// <summary>
     /// Attempts to parse Snowflake SQL into a structured format for normalization.
     /// </summary>
     /// <param name="sql">The SQL definition to parse.</param>
-    /// <returns>Parse result with success status and parsed components or error message.</returns>
-    public ParseResult Parse(string sql)
+    /// <returns>A result containing parsed components or one or more parse errors.</returns>
+    public static Result<SqlComponents> Parse(string sql)
     {
         ArgumentNullException.ThrowIfNull(sql);
 
@@ -39,12 +32,11 @@ internal sealed class SnowflakeSqlParser
             // Detect object type and structure
             AnalyzeStructure(sql, components);
 
-            return ParseResult.Success(components);
+            return components;
         }
         catch (Exception ex)
         {
-            _logger?.LogWarning(ex, "SQL parsing failed, will use fallback normalization");
-            return ParseResult.Failure($"Parse error: {ex.Message}");
+            return Result.Fail(new Error("Failed to parse SQL definition.").CausedBy(ex));
         }
     }
 
@@ -71,22 +63,6 @@ internal sealed class SnowflakeSqlParser
         // Store for reference
         components.NormalizedSql = sql;
     }
-}
-
-/// <summary>
-/// Result of SQL parsing operation.
-/// </summary>
-internal sealed record ParseResult
-{
-    public bool IsSuccess { get; init; }
-    public SqlComponents? Components { get; init; }
-    public string? ErrorMessage { get; init; }
-
-    public static ParseResult Success(SqlComponents components) =>
-        new() { IsSuccess = true, Components = components };
-
-    public static ParseResult Failure(string errorMessage) =>
-        new() { IsSuccess = false, ErrorMessage = errorMessage };
 }
 
 /// <summary>
