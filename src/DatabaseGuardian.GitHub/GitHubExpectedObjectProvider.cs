@@ -39,7 +39,7 @@ internal sealed class GitHubExpectedObjectProvider(IOptions<GitHubOptions> optio
                     continue;
                 }
 
-                if (!IsIncluded(parsedPath.Database, githubOptions.Databases)
+                if (!IsDatabaseIncluded(parsedPath.Database, githubOptions.Databases, githubOptions.DatabaseFilterMode)
                     || !IsIncluded(parsedPath.Schema, githubOptions.Schemas)
                     || !IsIncluded(parsedPath.ObjectType, githubOptions.ObjectTypes))
                     continue;
@@ -192,6 +192,14 @@ internal sealed class GitHubExpectedObjectProvider(IOptions<GitHubOptions> optio
 
     private static bool IsIncluded<T>(T value, IReadOnlyCollection<T> filter) =>
         filter.Count == 0 || filter.Contains(value);
+
+    private static bool IsDatabaseIncluded(string value, IReadOnlyCollection<string> filter, DatabaseFilterMode filterMode) =>
+        filter.Count == 0 || filterMode switch
+        {
+            DatabaseFilterMode.Include => filter.Contains(value, StringComparer.OrdinalIgnoreCase),
+            DatabaseFilterMode.Exclude => !filter.Contains(value, StringComparer.OrdinalIgnoreCase),
+            _ => filter.Contains(value, StringComparer.OrdinalIgnoreCase),
+        };
 
     private static bool IsIncluded(string value, IReadOnlyCollection<string> filter) =>
         filter.Count == 0 || filter.Contains(value, StringComparer.OrdinalIgnoreCase);

@@ -18,7 +18,7 @@ namespace DatabaseGuardian.Core.Comparison.Normalizers;
 /// - Contains spaces or special characters
 /// - Is a reserved word
 /// </summary>
-internal static class IdentifierQuoteNormalizer
+internal static partial class IdentifierQuoteNormalizer
 {
     /// <summary>
     /// Common Snowflake reserved words that must remain quoted if used as identifiers.
@@ -41,12 +41,6 @@ internal static class IdentifierQuoteNormalizer
         "SYSTEM", "ACCOUNT", "ORGANIZATION"
     };
 
-    // Matches quoted identifiers: "identifier" but not string literals 'value'
-    private static readonly Regex QuotedIdentifierRegex = new(@"""([^""]+)""", RegexOptions.None);
-
-    // Validates identifier without quotes: alphanumeric, underscore, doesn't start with digit
-    private static readonly Regex ValidUnquotedIdentifierRegex = new(@"^[A-Z_][A-Z0-9_]*$", RegexOptions.None);
-
     /// <summary>
     /// Normalizes identifier quoting in a SQL definition by removing unnecessary quotes.
     /// </summary>
@@ -56,7 +50,7 @@ internal static class IdentifierQuoteNormalizer
     {
         ArgumentNullException.ThrowIfNull(definition);
 
-        return QuotedIdentifierRegex.Replace(definition, match =>
+        return QuotedIdentifierRegex().Replace(definition, match =>
         {
             var quotedIdentifier = match.Value; // Includes quotes: "NAME"
             var identifier = match.Groups[1].Value; // Without quotes: NAME
@@ -97,32 +91,18 @@ internal static class IdentifierQuoteNormalizer
             return true;
 
         // Check if it's a valid unquoted identifier (uppercase alphanumeric + underscore)
-        if (!ValidUnquotedIdentifierRegex.IsMatch(identifier))
+        if (!ValidUnquotedIdentifierRegex().IsMatch(identifier))
             return true;
 
         // Quotes are not necessary
         return false;
     }
 
-    /// <summary>
-    /// Determines if an identifier should be quoted based on Snowflake rules.
-    /// </summary>
-    /// <param name="identifier">The identifier to check.</param>
-    /// <returns>True if the identifier requires quotes.</returns>
-    public static bool ShouldBeQuoted(string identifier)
-    {
-        ArgumentNullException.ThrowIfNull(identifier);
-        return QuotesAreNecessary(identifier);
-    }
+    // Matches quoted identifiers: "identifier" but not string literals 'value'
+    [GeneratedRegex(@"""([^""]+)""", RegexOptions.None)]
+    private static partial Regex QuotedIdentifierRegex();
 
-    /// <summary>
-    /// Adds quotes to an identifier if necessary.
-    /// </summary>
-    /// <param name="identifier">The identifier without quotes.</param>
-    /// <returns>Quoted identifier if necessary, otherwise unquoted.</returns>
-    public static string QuoteIfNecessary(string identifier)
-    {
-        ArgumentNullException.ThrowIfNull(identifier);
-        return QuotesAreNecessary(identifier) ? $"\"{identifier}\"" : identifier;
-    }
+    // Validates identifier without quotes: alphanumeric, underscore, doesn't start with digit
+    [GeneratedRegex(@"^[A-Z_][A-Z0-9_]*$", RegexOptions.None)]
+    private static partial Regex ValidUnquotedIdentifierRegex();
 }

@@ -7,7 +7,7 @@ namespace DatabaseGuardian.Core.Comparison.Normalizers;
 /// Snowflake GET_DDL often includes explicit precision even when defaults are used,
 /// causing false drift when comparing against source definitions without explicit precision.
 /// </summary>
-internal static class SnowflakeTypeNormalizer
+internal static partial class SnowflakeTypeNormalizer
 {
     /// <summary>
     /// Maps Snowflake type names to their default precision specifications.
@@ -42,9 +42,6 @@ internal static class SnowflakeTypeNormalizer
         ["NUMERIC"] = "(38,0)",
     };
 
-    // Matches type names with optional precision: TYPE or TYPE(...) or TYPE(...)
-    private static readonly Regex TypePatternRegex = new(@"\b(TIMESTAMP_NTZ|TIMESTAMP_LTZ|TIMESTAMP_TZ|TIMESTAMP|DATETIME|TIME|VARCHAR|STRING|TEXT|CHAR|CHARACTER|BINARY|VARBINARY|NUMBER|DECIMAL|NUMERIC)\s*(?:\(([^)]+)\))?", RegexOptions.IgnoreCase);
-
     /// <summary>
     /// Normalizes data types in a SQL definition to use Snowflake's default precision.
     /// Example: TIMESTAMP_NTZ or TIMESTAMP_NTZ(9) both normalize to TIMESTAMP_NTZ(9)
@@ -56,7 +53,7 @@ internal static class SnowflakeTypeNormalizer
     {
         ArgumentNullException.ThrowIfNull(definition);
 
-        return TypePatternRegex.Replace(definition, match =>
+        return TypePatternRegex().Replace(definition, match =>
         {
             var typeName = match.Groups[1].Value.ToUpperInvariant();
             var explicitPrecision = match.Groups[2].Success ? match.Groups[2].Value : null;
@@ -90,33 +87,7 @@ internal static class SnowflakeTypeNormalizer
         return precision.Replace(" ", string.Empty, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// Determines if a type specification uses Snowflake's default precision.
-    /// </summary>
-    /// <param name="typeSpec">Type specification (e.g., "VARCHAR(16777216)" or "TIMESTAMP_NTZ(9)").</param>
-    /// <returns>True if the type uses default precision or has no precision specified.</returns>
-    public static bool IsDefaultPrecision(string typeSpec)
-    {
-        ArgumentNullException.ThrowIfNull(typeSpec);
-
-        var match = TypePatternRegex.Match(typeSpec);
-        if (!match.Success)
-            return false;
-
-        var typeName = match.Groups[1].Value.ToUpperInvariant();
-        var explicitPrecision = match.Groups[2].Success ? match.Groups[2].Value : null;
-
-        if (!TypeDefaults.TryGetValue(typeName, out var defaultPrecision))
-            return false;
-
-        // No precision specified = default
-        if (string.IsNullOrWhiteSpace(explicitPrecision))
-            return true;
-
-        // Compare explicit to default
-        var normalizedExplicit = NormalizePrecisionFormat(explicitPrecision);
-        var normalizedDefault = NormalizePrecisionFormat(defaultPrecision.Trim('(', ')'));
-
-        return string.Equals(normalizedExplicit, normalizedDefault, StringComparison.OrdinalIgnoreCase);
-    }
+    // Matches type names with optional precision: TYPE or TYPE(...) or TYPE(...)
+    [GeneratedRegex(@"\b(TIMESTAMP_NTZ|TIMESTAMP_LTZ|TIMESTAMP_TZ|TIMESTAMP|DATETIME|TIME|VARCHAR|STRING|TEXT|CHAR|CHARACTER|BINARY|VARBINARY|NUMBER|DECIMAL|NUMERIC)\s*(?:\(([^)]+)\))?", RegexOptions.IgnoreCase, "en-CA")]
+    private static partial Regex TypePatternRegex();
 }

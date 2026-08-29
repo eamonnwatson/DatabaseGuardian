@@ -8,11 +8,8 @@ namespace DatabaseGuardian.Core.Comparison.Normalizers;
 /// Snowflake serializes procedure/function bodies as: AS 'DECLARE ... END'
 /// with escaped single quotes ('') that need to be unescaped (').
 /// </summary>
-internal static class ProcedureFunctionBodyExtractor
+internal static partial class ProcedureFunctionBodyExtractor
 {
-    // Matches the AS '...' wrapper in Snowflake GET_DDL output for procedures/functions
-    // Captures content between AS ' and final '
-    private static readonly Regex AsWrapperRegex = new(@"(?i)\bAS\s+'(.*)'", RegexOptions.Singleline);
 
     /// <summary>
     /// Detects if a definition contains a Snowflake procedure/function body wrapper (AS '...').
@@ -22,7 +19,7 @@ internal static class ProcedureFunctionBodyExtractor
     public static bool HasBodyWrapper(string definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        return AsWrapperRegex.IsMatch(definition);
+        return AsWrapperRegex().IsMatch(definition);
     }
 
     /// <summary>
@@ -35,7 +32,7 @@ internal static class ProcedureFunctionBodyExtractor
     {
         ArgumentNullException.ThrowIfNull(definition);
 
-        var match = AsWrapperRegex.Match(definition);
+        var match = AsWrapperRegex().Match(definition);
         if (!match.Success)
             return definition;
 
@@ -104,22 +101,8 @@ internal static class ProcedureFunctionBodyExtractor
         return result.ToString();
     }
 
-    /// <summary>
-    /// Determines if a definition should have its body extracted based on content analysis.
-    /// Checks if the definition contains typical Snowflake procedure/function body markers.
-    /// </summary>
-    /// <param name="definition">The SQL definition to analyze.</param>
-    /// <returns>True if body extraction should be attempted.</returns>
-    public static bool ShouldExtractBody(string definition)
-    {
-        ArgumentNullException.ThrowIfNull(definition);
-
-        // Check for common procedure/function body indicators
-        var upperDef = definition.ToUpperInvariant();
-        return upperDef.Contains("AS '") &&
-               (upperDef.Contains("DECLARE") ||
-                upperDef.Contains("BEGIN") ||
-                upperDef.Contains("RETURN") ||
-                upperDef.Contains("$$"));
-    }
+    // Matches the AS '...' wrapper in Snowflake GET_DDL output for procedures/functions
+    // Captures content between AS ' and final '
+    [GeneratedRegex(@"(?i)\bAS\s+'(.*)'", RegexOptions.Singleline, "en-CA")]
+    private static partial Regex AsWrapperRegex();
 }

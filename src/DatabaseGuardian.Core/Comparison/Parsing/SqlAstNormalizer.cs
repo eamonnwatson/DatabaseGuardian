@@ -7,22 +7,9 @@ namespace DatabaseGuardian.Core.Comparison.Parsing;
 /// Applies normalization rules to SQL components.
 /// Handles quotes, types, whitespace, keywords, and other formatting.
 /// </summary>
-internal static class SqlAstNormalizer
+internal static partial class SqlAstNormalizer
 {
-    // Matches multiple consecutive spaces
-    private static readonly Regex MultipleSpacesRegex = new(@"\s+", RegexOptions.None);
-
-    // Matches spaces around commas
-    private static readonly Regex CommaSpacesRegex = new(@"\s*,\s*", RegexOptions.None);
-
-    // Matches spaces around operators
-    private static readonly Regex OperatorSpacesRegex = new(@"\s*([=<>!]+)\s*", RegexOptions.None);
-
-    // Matches spaces around parentheses
-    private static readonly Regex OpenParenSpaceRegex = new(@"\(\s+", RegexOptions.None);
-
-    private static readonly Regex CloseParenSpaceRegex = new(@"\s+\)", RegexOptions.None);
-
+ 
     /// <summary>
     /// Normalizes SQL components using all normalization rules.
     /// </summary>
@@ -82,19 +69,19 @@ internal static class SqlAstNormalizer
             }
 
             // Normalize multiple spaces to single space
-            var normalized = MultipleSpacesRegex.Replace(trimmedLine, " ");
+            var normalized = MultipleSpacesRegex().Replace(trimmedLine, " ");
 
             // Normalize comma spacing: ", " with single space after
-            normalized = CommaSpacesRegex.Replace(normalized, ", ");
+            normalized = CommaSpacesRegex().Replace(normalized, ", ");
 
             // Normalize operator spacing: " = " with spaces around
-            normalized = OperatorSpacesRegex.Replace(normalized, " $1 ");
+            normalized = OperatorSpacesRegex().Replace(normalized, " $1 ");
 
             // Remove space after opening parenthesis
-            normalized = OpenParenSpaceRegex.Replace(normalized, "(");
+            normalized = OpenParenSpaceRegex().Replace(normalized, "(");
 
             // Remove space before closing parenthesis
-            normalized = CloseParenSpaceRegex.Replace(normalized, ")");
+            normalized = CloseParenSpaceRegex().Replace(normalized, ")");
 
             // Trim leading whitespace (aggressive indentation normalization)
             normalized = normalized.TrimStart();
@@ -189,4 +176,23 @@ internal static class SqlAstNormalizer
         // Ensure trailing newline
         return result.Length > 0 ? $"{result}\n" : string.Empty;
     }
+
+    // Matches multiple consecutive spaces
+    [GeneratedRegex(@"\s+", RegexOptions.None)]
+    private static partial Regex MultipleSpacesRegex();
+
+    // Matches spaces around commas
+    [GeneratedRegex(@"\s*,\s*", RegexOptions.None)]
+    private static partial Regex CommaSpacesRegex();
+
+    // Matches spaces around operators
+    [GeneratedRegex(@"\s*([=<>!]+)\s*", RegexOptions.None)]
+    private static partial Regex OperatorSpacesRegex();
+
+    // Matches spaces around parentheses
+    [GeneratedRegex(@"\(\s+", RegexOptions.None)]
+    private static partial Regex OpenParenSpaceRegex();
+
+    [GeneratedRegex(@"\s+\)", RegexOptions.None)]
+    private static partial Regex CloseParenSpaceRegex();
 }

@@ -52,34 +52,4 @@ internal static class CanonicalSqlGenerator
         return trimmed;
     }
 
-    /// <summary>
-    /// Validates that canonical SQL is suitable for comparison.
-    /// </summary>
-    /// <param name="canonical">The canonical SQL to validate.</param>
-    /// <returns>True if the canonical SQL is valid for comparison.</returns>
-    public static bool IsValidCanonical(string canonical)
-    {
-        if (string.IsNullOrWhiteSpace(canonical))
-            return false;
-
-        // Basic validation - canonical SQL should have content
-        var trimmed = canonical.Trim();
-        return trimmed.Length > 0;
-    }
-
-    /// <summary>
-    /// Compares two canonical SQL strings for equivalence.
-    /// This is a simple ordinal comparison since both should already be normalized.
-    /// </summary>
-    /// <param name="canonical1">First canonical SQL.</param>
-    /// <param name="canonical2">Second canonical SQL.</param>
-    /// <returns>True if the canonical forms are equivalent.</returns>
-    public static bool AreEquivalent(string canonical1, string canonical2)
-    {
-        ArgumentNullException.ThrowIfNull(canonical1);
-        ArgumentNullException.ThrowIfNull(canonical2);
-
-        // Direct ordinal comparison - normalization should make equivalent SQL identical
-        return string.Equals(canonical1, canonical2, StringComparison.Ordinal);
-    }
 }
