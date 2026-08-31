@@ -21,19 +21,6 @@ internal static class SnowflakeBatchingHelpers
             .ToArray();
     }
 
-    public static IReadOnlyCollection<IReadOnlyCollection<T>> ChunkBy<T>(IReadOnlyList<T> items, int batchSize)
-    {
-        ArgumentNullException.ThrowIfNull(items);
-
-        var size = Math.Max(1, batchSize);
-        var chunks = new List<IReadOnlyCollection<T>>((items.Count + size - 1) / size);
-
-        for (var i = 0; i < items.Count; i += size)
-            chunks.Add(items.Skip(i).Take(size).ToArray());
-
-        return chunks;
-    }
-
     public static MetadataDescriptor GetMetadataDescriptor(DatabaseObjectType type) => type switch
     {
         DatabaseObjectType.Table => new MetadataDescriptor("TABLES", "TABLES", "TABLE_SCHEMA", "TABLE_NAME", "TABLE", "TABLE_TYPE = 'BASE TABLE'"),
@@ -86,16 +73,8 @@ internal static class SnowflakeBatchingHelpers
         return sql;
     }
 
-    public static string BuildBatchGetDdlQuery(string ddlObjectType, IReadOnlyCollection<string> qualifiedNames)
-    {
-        ArgumentNullException.ThrowIfNull(qualifiedNames);
-
-        if (qualifiedNames.Count == 0)
-            throw new ArgumentException("At least one qualified name is required for GET_DDL batch query construction.", nameof(qualifiedNames));
-
-        var valuesList = string.Join(", ", qualifiedNames.Select(name => $"('{EscapeIdentifier(name)}')"));
-        return $"SELECT v.qualified_name, GET_DDL('{EscapeIdentifier(ddlObjectType)}', v.qualified_name) AS ddl FROM (VALUES {valuesList}) AS v(qualified_name)";
-    }
+    public static string BuildGetDdlQuery(string ddlObjectType, string qualifiedName) =>
+        $"SELECT GET_DDL('{EscapeIdentifier(ddlObjectType)}', '{EscapeIdentifier(qualifiedName)}') AS DDL";
 
     public static (DateTimeOffset Start, DateTimeOffset End)? CalculateQueryHistoryWindow(IReadOnlyCollection<DateTimeOffset> timestamps, TimeSpan? buffer = null)
     {
@@ -111,7 +90,56 @@ internal static class SnowflakeBatchingHelpers
         return (min - rangeBuffer, max + rangeBuffer);
     }
 
-    public static string? NormalizeSignatureFromShowArguments(string? arguments) => StripParameterNames(arguments);
+    public static IReadOnlyCollection<(DateTimeOffset Start, DateTimeOffset End)> SplitIntoTimeWindows(IReadOnlyCollection<DateTimeOffset> timestamps, TimeSpan? maxWindowDuration = null, TimeSpan? buffer = null)
+    {
+        ArgumentNullException.ThrowIfNull(timestamps);
+
+        if (timestamps.Count == 0)
+            return [];
+
+        var maxWindow = maxWindowDuration ?? TimeSpan.FromHours(24);
+        var rangeBuffer = buffer ?? TimeSpan.FromHours(1);
+        var sorted = timestamps.OrderBy(t => t).ToArray();
+
+        var windows = new List<(DateTimeOffset Start, DateTimeOffset End)>();
+        var chunkStart = sorted[0];
+        var chunkEnd = sorted[0];
+
+        for (var i = 1; i < sorted.Length; i++)
+        {
+            if (sorted[i] - chunkStart > maxWindow)
+            {
+                windows.Add((chunkStart - rangeBuffer, chunkEnd + rangeBuffer));
+                chunkStart = sorted[i];
+                chunkEnd = sorted[i];
+            }
+            else
+            {
+                chunkEnd = sorted[i];
+            }
+        }
+
+        windows.Add((chunkStart - rangeBuffer, chunkEnd + rangeBuffer));
+        return windows;
+    }
+
+    public static string? NormalizeSignatureFromShowArguments(string? arguments)
+    {
+        if (string.IsNullOrWhiteSpace(arguments))
+            return arguments;
+
+        var trimmed = arguments.Trim();
+
+        // Snowflake SHOW PROCEDURES/FUNCTIONS returns "NAME(args) RETURN TYPE" — extract just "(args)".
+        var start = trimmed.IndexOf('(');
+        if (start > 0)
+        {
+            var end = trimmed.IndexOf(')', start);
+            trimmed = end >= 0 ? trimmed[start..(end + 1)] : trimmed[start..];
+        }
+
+        return StripParameterNames(trimmed);
+    }
 
     public static string BuildObjectKey(string database, string schema, string name) => $"{database}|{schema}|{name}".ToUpperInvariant();
 

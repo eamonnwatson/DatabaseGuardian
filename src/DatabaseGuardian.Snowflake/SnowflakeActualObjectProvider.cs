@@ -128,50 +128,38 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
 
             var definitionsByIdentifier = new Dictionary<DatabaseObjectIdentifier, string>();
             var changedWorkItems = workItems.Values.Where(item => item.ShouldRetrieveDefinition).ToArray();
-            var changedWorkItemsByType = changedWorkItems.GroupBy(item => item.Identifier.Type).ToArray();
 
-            foreach (var typeGroup in changedWorkItemsByType)
+            foreach (var workItem in changedWorkItems)
             {
-                var descriptor = SnowflakeBatchingHelpers.GetMetadataDescriptor(typeGroup.Key);
-                var chunks = SnowflakeBatchingHelpers.ChunkBy(typeGroup.ToArray(), snowflakeOptions.BatchSize);
+                cancellationToken.ThrowIfCancellationRequested();
 
-                foreach (var chunk in chunks)
+                var descriptor = SnowflakeBatchingHelpers.GetMetadataDescriptor(workItem.Identifier.Type);
+                var ddlResult = await GetSingleDefinitionAsync(connection, descriptor.DdlObjectType, workItem.QualifiedName, cancellationToken).ConfigureAwait(false);
+
+                if (ddlResult.IsFailed)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
+                    var error = ddlResult.Errors[0];
 
-                    var chunkArray = chunk.ToArray();
-                    var qualifiedNames = chunkArray.Select(item => item.QualifiedName).ToArray();
-                    var ddlResult = await GetBatchDefinitionsAsync(connection, descriptor.DdlObjectType, qualifiedNames, cancellationToken).ConfigureAwait(false);
-
-                    if (ddlResult.IsFailed)
+                    if (IsTimeout(error))
                     {
-                        var error = ddlResult.Errors[0];
-
-                        if (IsTimeout(error))
-                        {
-                            logger.LogWarning("Timeout retrieving DDL batch for type {Type}. Skipping {Count} object(s) in batch.", typeGroup.Key, chunkArray.Length);
-                            foreach (var workItem in chunkArray)
-                                timedOutIdentifiers.Add(workItem.Identifier);
-                            continue;
-                        }
-
-                        logger.LogError("Failed retrieving DDL batch for type {Type}: {Error}", typeGroup.Key, error.Message);
-                        return Result.Fail(error);
+                        logger.LogWarning("Timeout retrieving DDL for {ObjectIdentifier}. Skipping.", workItem.Identifier);
+                        timedOutIdentifiers.Add(workItem.Identifier);
+                        continue;
                     }
 
-                    var ddlByQualifiedName = ddlResult.Value;
-
-                    foreach (var workItem in chunkArray)
-                    {
-                        if (!ddlByQualifiedName.TryGetValue(workItem.QualifiedName, out var ddl) || string.IsNullOrWhiteSpace(ddl))
-                        {
-                            logger.LogWarning("Snowflake object {ObjectIdentifier} did not return DDL in batch query. Skipping.", workItem.Identifier);
-                            continue;
-                        }
-
-                        definitionsByIdentifier[workItem.Identifier] = ddl;
-                    }
+                    logger.LogError("Failed retrieving DDL for {ObjectIdentifier}: {Error}", workItem.Identifier, error.Message);
+                    return Result.Fail(error);
                 }
+
+                var ddl = ddlResult.Value;
+
+                if (string.IsNullOrWhiteSpace(ddl))
+                {
+                    logger.LogWarning("Snowflake object {ObjectIdentifier} returned empty DDL. Skipping.", workItem.Identifier);
+                    continue;
+                }
+
+                definitionsByIdentifier[workItem.Identifier] = ddl;
             }
 
             var lastAlteredByIdentifier = new Dictionary<DatabaseObjectIdentifier, string?>(workItems.Count);
@@ -181,30 +169,42 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
 
             if (objectsForAttribution.Length > 0)
             {
-                var timeWindow = SnowflakeBatchingHelpers.CalculateQueryHistoryWindow(objectsForAttribution.Select(item => item.LastAltered).ToArray());
+                var allHistoryEntries = new List<QueryHistoryEntry>();
+                var databaseGroups = objectsForAttribution.GroupBy(item => item.Identifier.Database, StringComparer.OrdinalIgnoreCase);
 
-                if (timeWindow.HasValue)
+                foreach (var dbGroup in databaseGroups)
                 {
-                    var historyResult = await GetQueryHistoryAsync(connection, timeWindow.Value.Start, timeWindow.Value.End, cancellationToken).ConfigureAwait(false);
+                    cancellationToken.ThrowIfCancellationRequested();
 
-                    if (historyResult.IsFailed)
+                    var timestamps = dbGroup.Select(item => item.LastAltered).ToArray();
+                    var timeWindows = SnowflakeBatchingHelpers.SplitIntoTimeWindows(timestamps);
+
+                    foreach (var window in timeWindows)
                     {
-                        var error = historyResult.Errors[0];
+                        cancellationToken.ThrowIfCancellationRequested();
 
-                        if (!IsTimeout(error))
+                        var historyResult = await GetQueryHistoryAsync(connection, window.Start, window.End, dbGroup.Key, cancellationToken).ConfigureAwait(false);
+
+                        if (historyResult.IsFailed)
                         {
-                            logger.LogError("Failed retrieving query history attribution batch: {Error}", error.Message);
-                            return Result.Fail(error);
+                            var error = historyResult.Errors[0];
+
+                            if (!IsTimeout(error))
+                            {
+                                logger.LogError("Failed retrieving query history attribution batch for {Database}: {Error}", dbGroup.Key, error.Message);
+                                return Result.Fail(error);
+                            }
+
+                            logger.LogWarning("Timeout retrieving query history for {Database} window {Start} to {End}. Skipping batch.", dbGroup.Key, window.Start, window.End);
+                            continue;
                         }
 
-                        logger.LogWarning("Timeout retrieving query history attribution batch. Defaulting last altered by to unknown for changed objects.");
-                    }
-                    else
-                    {
-                        foreach (var workItem in objectsForAttribution)
-                            lastAlteredByIdentifier[workItem.Identifier] = FindLastAlteredBy(historyResult.Value, workItem.Identifier);
+                        allHistoryEntries.AddRange(historyResult.Value);
                     }
                 }
+
+                foreach (var workItem in objectsForAttribution)
+                    lastAlteredByIdentifier[workItem.Identifier] = FindLastAlteredBy(allHistoryEntries, workItem.Identifier);
             }
 
             var actualObjects = new List<ActualDatabaseObject>(identifiers.Count);
@@ -292,7 +292,7 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
         return results;
     }
 
-    private static async Task<Result<IReadOnlyCollection<ShowInventoryRow>>> ExecuteShowPageAsync(SnowflakeDbConnection connection, string sql, DatabaseObjectType type, CancellationToken cancellationToken)
+    private async Task<Result<IReadOnlyCollection<ShowInventoryRow>>> ExecuteShowPageAsync(SnowflakeDbConnection connection, string sql, DatabaseObjectType type, CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -300,12 +300,13 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
 
         try
         {
+            logger.LogDebug("Executing SHOW page query with SQL: {Sql}", sql);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             var rows = new List<ShowInventoryRow>();
 
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                var database = GetRequiredString(reader, "database_name");
+                var database = GetRequiredString(reader, "catalog_name");
                 var schema = GetRequiredString(reader, "schema_name");
                 var name = GetRequiredString(reader, "name");
                 var arguments = type is DatabaseObjectType.Procedure or DatabaseObjectType.Function
@@ -319,11 +320,12 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
         }
         catch (SnowflakeDbException exception) when (IsTimeout(exception))
         {
+            logger.LogWarning("Timeout retrieving SHOW metadata using SQL: {Sql}", sql);
             return Result.Fail(new Error($"Timeout retrieving SHOW metadata using SQL '{sql}'.").CausedBy(exception).WithMetadata("Timeout", true));
         }
     }
 
-    private static async Task<Result<Dictionary<string, DateTimeOffset>>> GetLastAlteredInventoryAsync(SnowflakeDbConnection connection, SnowflakeBatchingHelpers.IdentifierGroup group, IReadOnlyCollection<string> schemas, CancellationToken cancellationToken)
+    private async Task<Result<Dictionary<string, DateTimeOffset>>> GetLastAlteredInventoryAsync(SnowflakeDbConnection connection, SnowflakeBatchingHelpers.IdentifierGroup group, IReadOnlyCollection<string> schemas, CancellationToken cancellationToken)
     {
         var sql = SnowflakeBatchingHelpers.BuildBatchLastAlteredQuery(group.Type, group.Database, schemas);
         var attemptResult = await ExecuteLastAlteredBatchAsync(connection, group.Database, sql, cancellationToken).ConfigureAwait(false);
@@ -338,7 +340,7 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
         return retryResult;
     }
 
-    private static async Task<Result<Dictionary<string, DateTimeOffset>>> ExecuteLastAlteredBatchAsync(SnowflakeDbConnection connection, string database, string sql, CancellationToken cancellationToken)
+    private async Task<Result<Dictionary<string, DateTimeOffset>>> ExecuteLastAlteredBatchAsync(SnowflakeDbConnection connection, string database, string sql, CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -346,6 +348,7 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
 
         try
         {
+            logger.LogDebug("Executing LAST_ALTERED batch query for database {Database} with SQL: {Sql}", database, sql);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             var values = new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
 
@@ -362,58 +365,44 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
         }
         catch (SnowflakeDbException exception) when (IsTimeout(exception))
         {
+            logger.LogWarning("Timeout retrieving LAST_ALTERED metadata using SQL: {Sql}", sql);
             return Result.Fail(new Error($"Timeout retrieving LAST_ALTERED metadata using SQL '{sql}'.").CausedBy(exception).WithMetadata("Timeout", true));
         }
     }
 
-    private static async Task<Result<Dictionary<string, string>>> GetBatchDefinitionsAsync(SnowflakeDbConnection connection, string ddlObjectType, IReadOnlyCollection<string> qualifiedNames, CancellationToken cancellationToken)
+    private async Task<Result<string>> GetSingleDefinitionAsync(SnowflakeDbConnection connection, string ddlObjectType, string qualifiedName, CancellationToken cancellationToken)
     {
-        var sql = SnowflakeBatchingHelpers.BuildBatchGetDdlQuery(ddlObjectType, qualifiedNames);
-        var attemptResult = await ExecuteBatchDdlAsync(connection, sql, cancellationToken).ConfigureAwait(false);
+        var sql = SnowflakeBatchingHelpers.BuildGetDdlQuery(ddlObjectType, qualifiedName);
 
-        if (attemptResult.IsSuccess)
-            return attemptResult.Value;
-
-        if (!IsTimeout(attemptResult.Errors[0]))
-            return Result.Fail(attemptResult.Errors);
-
-        var retryResult = await ExecuteBatchDdlAsync(connection, sql, cancellationToken).ConfigureAwait(false);
-        return retryResult;
-    }
-
-    private static async Task<Result<Dictionary<string, string>>> ExecuteBatchDdlAsync(SnowflakeDbConnection connection, string sql, CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        command.CommandTimeout = 15;
-
-        try
+        for (var attempt = 0; attempt < 2; attempt++)
         {
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            command.CommandTimeout = 15;
 
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            try
             {
-                var qualifiedName = GetRequiredString(reader, "QUALIFIED_NAME");
-                var ddl = GetOptionalString(reader, "DDL");
-
-                if (string.IsNullOrWhiteSpace(ddl))
-                    continue;
-
-                values[qualifiedName] = ddl;
+                logger.LogDebug("Executing DDL retrieval for object {QualifiedName} with SQL: {Sql}", qualifiedName, sql);
+                var scalar = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+                return scalar is DBNull or null ? string.Empty : Convert.ToString(scalar) ?? string.Empty;
             }
+            catch (SnowflakeDbException exception) when (IsTimeout(exception) && attempt == 0)
+            {
+                // retry once
+            }
+            catch (SnowflakeDbException exception) when (IsTimeout(exception))
+            {
+                return Result.Fail(new Error($"Timeout retrieving DDL for '{qualifiedName}'.").CausedBy(exception).WithMetadata("Timeout", true));
+            }
+        }
 
-            return values;
-        }
-        catch (SnowflakeDbException exception) when (IsTimeout(exception))
-        {
-            return Result.Fail(new Error($"Timeout retrieving DDL metadata using SQL '{sql}'.").CausedBy(exception).WithMetadata("Timeout", true));
-        }
+        logger.LogWarning("Timeout retrieving DDL for '{QualifiedName}' after retry.", qualifiedName);
+        return Result.Fail(new Error($"Timeout retrieving DDL for '{qualifiedName}' after retry.").WithMetadata("Timeout", true));
     }
 
-    private static async Task<Result<IReadOnlyCollection<QueryHistoryEntry>>> GetQueryHistoryAsync(SnowflakeDbConnection connection, DateTimeOffset start, DateTimeOffset end, CancellationToken cancellationToken)
+    private async Task<Result<IReadOnlyCollection<QueryHistoryEntry>>> GetQueryHistoryAsync(SnowflakeDbConnection connection, DateTimeOffset start, DateTimeOffset end, string? databaseName, CancellationToken cancellationToken)
     {
-        var sql = BuildQueryHistorySql(start, end);
+        var sql = BuildQueryHistorySql(start, end, databaseName);
         var attemptResult = await ExecuteQueryHistoryAsync(connection, sql, cancellationToken).ConfigureAwait(false);
 
         if (attemptResult.IsSuccess)
@@ -425,14 +414,15 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
         return await ExecuteQueryHistoryAsync(connection, sql, cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task<Result<IReadOnlyCollection<QueryHistoryEntry>>> ExecuteQueryHistoryAsync(SnowflakeDbConnection connection, string sql, CancellationToken cancellationToken)
+    private async Task<Result<IReadOnlyCollection<QueryHistoryEntry>>> ExecuteQueryHistoryAsync(SnowflakeDbConnection connection, string sql, CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
-        command.CommandTimeout = 15;
+        command.CommandTimeout = 60;
 
         try
         {
+            logger.LogDebug("Executing query history retrieval with SQL: {Sql}", sql);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             var rows = new List<QueryHistoryEntry>();
 
@@ -448,6 +438,7 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
         }
         catch (SnowflakeDbException exception) when (IsTimeout(exception))
         {
+            logger.LogWarning("Timeout retrieving query history attribution batch using SQL: {Sql}", sql);
             return Result.Fail(new Error("Timeout retrieving query history attribution batch.").CausedBy(exception).WithMetadata("Timeout", true));
         }
     }
@@ -500,15 +491,22 @@ internal sealed class SnowflakeActualObjectProvider(IOptions<SnowflakeOptions> o
         return upper.Contains(schema, StringComparison.Ordinal) || upper.Contains(database, StringComparison.Ordinal);
     }
 
-    private static string BuildQueryHistorySql(DateTimeOffset start, DateTimeOffset end) =>
-        $"""
+    private static string BuildQueryHistorySql(DateTimeOffset start, DateTimeOffset end, string? databaseName = null)
+    {
+        var databaseFilter = string.IsNullOrWhiteSpace(databaseName)
+            ? string.Empty
+            : $"\n          AND DATABASE_NAME = '{databaseName.Replace("'", "''")}'";
+
+        return $"""
         SELECT USER_NAME, START_TIME, QUERY_TEXT
         FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
         WHERE START_TIME BETWEEN '{start.UtcDateTime:yyyy-MM-dd HH:mm:ss} +00:00'::TIMESTAMP_LTZ AND '{end.UtcDateTime:yyyy-MM-dd HH:mm:ss} +00:00'::TIMESTAMP_LTZ
           AND EXECUTION_STATUS = 'SUCCESS'
-          AND QUERY_TYPE IN ({QueryTypeFilter})
+          AND QUERY_TYPE IN ({QueryTypeFilter}){databaseFilter}
         ORDER BY START_TIME DESC
+        LIMIT 10000
         """;
+    }
 
     private static DateTimeOffset GetRequiredDateTimeOffset(System.Data.Common.DbDataReader reader, string columnName)
     {

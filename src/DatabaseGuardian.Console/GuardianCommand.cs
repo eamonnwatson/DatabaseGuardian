@@ -34,7 +34,7 @@ internal sealed class GuardianCommand : RootCommand
             var isVerbose = parseResult.GetValue(verboseOption);
 
 #if DEBUG
-            //isVerbose = true;
+            isVerbose = true;
 #endif
 
             if (isVerbose)

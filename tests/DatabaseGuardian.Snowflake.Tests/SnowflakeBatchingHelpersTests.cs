@@ -27,16 +27,11 @@ public class SnowflakeBatchingHelpersTests
     }
 
     [Fact]
-    public void ChunkBy_SplitsItemsIntoExpectedChunkSizes()
+    public void BuildGetDdlQuery_ReturnsSingleObjectGetDdlStatement()
     {
-        var items = Enumerable.Range(1, 7).ToArray();
+        var sql = SnowflakeBatchingHelpers.BuildGetDdlQuery("TABLE", "MY_DB.MY_SCHEMA.MY_TABLE");
 
-        var chunks = SnowflakeBatchingHelpers.ChunkBy(items, 3).ToArray();
-
-        Assert.Equal(3, chunks.Length);
-        Assert.Equal(new[] { 1, 2, 3 }, chunks[0]);
-        Assert.Equal(new[] { 4, 5, 6 }, chunks[1]);
-        Assert.Equal(new[] { 7 }, chunks[2]);
+        Assert.Equal("SELECT GET_DDL('TABLE', 'MY_DB.MY_SCHEMA.MY_TABLE') AS DDL", sql);
     }
 
     [Fact]
@@ -64,5 +59,27 @@ public class SnowflakeBatchingHelpersTests
         var signature = SnowflakeBatchingHelpers.NormalizeSignatureFromShowArguments(arguments);
 
         Assert.Equal("(VARCHAR, NUMBER, BOOLEAN)", signature);
+    }
+
+    [Fact]
+    public void NormalizeSignatureFromShowArguments_HandlesSnowflakeShowFormat()
+    {
+        // Snowflake SHOW PROCEDURES returns "NAME(args) RETURN TYPE" — only "(args)" should be kept.
+        var arguments = "SP_GET_SCE_CONTACTSCOMPLETED(TIMESTAMP_NTZ, TIMESTAMP_NTZ) RETURN TABLE ()";
+
+        var signature = SnowflakeBatchingHelpers.NormalizeSignatureFromShowArguments(arguments);
+
+        Assert.Equal("(TIMESTAMP_NTZ, TIMESTAMP_NTZ)", signature);
+    }
+
+    [Fact]
+    public void NormalizeSignatureFromShowArguments_HandlesSnowflakeShowFormatWithParameterNames()
+    {
+        // SHOW output with named parameters and return type.
+        var arguments = "MY_FUNC(P_START TIMESTAMP_NTZ, P_END TIMESTAMP_NTZ) RETURN VARCHAR";
+
+        var signature = SnowflakeBatchingHelpers.NormalizeSignatureFromShowArguments(arguments);
+
+        Assert.Equal("(TIMESTAMP_NTZ, TIMESTAMP_NTZ)", signature);
     }
 }
