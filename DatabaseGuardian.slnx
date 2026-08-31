@@ -15,6 +15,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/DatabaseGuardian.Core.Tests/DatabaseGuardian.Core.Tests.csproj" />
+    <Project Path="tests/DatabaseGuardian.Snowflake.Tests/DatabaseGuardian.Snowflake.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/TestFiles/">
     <File Path="tests/TestFiles/github.txt" />
